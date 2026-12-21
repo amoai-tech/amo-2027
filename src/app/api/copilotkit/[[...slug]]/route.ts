@@ -7,13 +7,17 @@ import {
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
 
+// AMO-30 must replace the demo identity with a verified server session.
+const managedKey = process.env.CPK_INTELLIGENCE_API_KEY;
+const localDemo = process.env.NODE_ENV === "development";
+
 const runtime = new CopilotRuntime({
   agents: createLocalAgents(),
   // --- copilotkit:intelligence (remove this block to opt out) ---
-  ...(process.env.CPK_INTELLIGENCE_API_KEY
+  ...(managedKey && localDemo
     ? {
         intelligence: new CopilotKitIntelligence({
-          apiKey: process.env.CPK_INTELLIGENCE_API_KEY,
+          apiKey: managedKey,
           ...(process.env.INTELLIGENCE_API_URL
             ? { apiUrl: process.env.INTELLIGENCE_API_URL }
             : {}),
@@ -36,7 +40,17 @@ const app = createCopilotEndpoint({
   basePath: "/api/copilotkit",
 });
 
-export const GET = handle(app);
-export const POST = handle(app);
-export const PATCH = handle(app);
-export const DELETE = handle(app);
+const dispatch = handle(app);
+
+function handleRequest(request: Request) {
+  // Never silently fall back to anonymous chat when managed auth is expected.
+  if (managedKey && !localDemo) {
+    return Response.json({ error: "Managed chat requires authentication setup" }, { status: 503 });
+  }
+  return dispatch(request);
+}
+
+export const GET = handleRequest;
+export const POST = handleRequest;
+export const PATCH = handleRequest;
+export const DELETE = handleRequest;
