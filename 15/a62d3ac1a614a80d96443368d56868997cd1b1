@@ -1,0 +1,20 @@
+package.json
+  h_d6ab5cbf015cfa 14-15
+src/app/api/copilotkit/[[...slug]]/route.ts
+  h_d6ab5cbf015cfa 9,48
+src/lib/managed-chat-guard.ts
+  h_d6ab5cbf015cfa 1-6
+tests/copilotkit-security.test.mts
+  h_d6ab5cbf015cfa 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15a62d3ac1a614a80d96443368d56868997cd1b1",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
