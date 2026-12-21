@@ -176,3 +176,70 @@ All 38 current AI-dash issues reviewed by title/status. Reuse AMO-34/30/31/50/51
 ## 8. Real-world example
 
 A property agency enters its website. ResearchProgress shows the scan; BusinessProfileForm displays sourced services; the client corrects its target market. Diagnostics reveal missed WhatsApp inquiries. RecommendationCard proposes lead qualification and follow-up. The client accepts, reviews the roadmap and explicitly approves. The dashboard displays the actual saved milestones and tasks; asking "what is next?" uses authorized project context, not invented metrics.
+
+
+## 9. Official example reuse playbook
+
+Review date: 2026-12-20. The example READMEs for Mastra starter, both Mastra canvases, ShadCN, A2A/A2UI, generative-ui-shop, multi-agent canvas and Agents Everywhere were inspected, plus the project manager state parser. Directory indexes below are discovery links, not independently audited inventories. Examples track upstream main; pin a reviewed commit and verify compatibility with AMO's installed packages before adapting. No wholesale starter replacement.
+
+### P0 — existing Mastra starter (AMO-30/34)
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra
+- https://github.com/CopilotKit/CopilotKit/blob/main/examples/integrations/mastra/README.md
+- Compare existing provider, runtime route, agent discovery, dev scripts and thread configuration against starter. Keep AMO's NVIDIA model and existing runtime. Do not run init over AMO or add another agent server.
+- In an isolated example checkout, copy .env.example to .env, configure the supported model securely, install with the example's package manager and run npm run dev. README also documents optional Intelligence and Channels; do not provision them just to test core chat.
+- Acceptance: authenticated streaming, tool results, cancellation, persistent user-scoped threads, two-user isolation.
+
+### P0 — project manager dashboard (AMO-31/51)
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm
+- https://github.com/CopilotKit/CopilotKit/blob/main/examples/canvas/mastra-pm/src/lib/state.ts
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm/src/mastra
+- Reuse the v2 shared-state project board pattern, typed state parser, partial-state handling and task columns (To Do / In Progress / Done). Map projectName/projectDescription/tasks/users to authorized AMO project data; remove sample seeds, theme-changing tool and unrestricted agent writes. Render persisted milestones and tasks; agent changes are proposals, approved writes go through existing server API.
+- Upstream README: Node 22.13+, pnpm 10.33.4. From upstream root run corepack enable, pnpm install --frozen-lockfile; copy examples/canvas/mastra-pm/.env.example to .env in that directory and set OPENAI_API_KEY for isolated demo; run pnpm nx dev @copilotkit-examples/mastra-pm. Validate with pnpm nx run-many -t test,check-types,lint,build -p @copilotkit-examples/mastra-pm.
+- Demo state is in-memory and resets on restart; do not copy its persistence model or same-process runtime. Acceptance: malformed streamed records cannot crash dashboard; reload retains real tasks; no duplicate or unauthorized writes.
+
+### P0 — editable wizard and roadmap (AMO-31/50/51)
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra
+- https://github.com/CopilotKit/CopilotKit/blob/main/examples/canvas/mastra/src/app/page.tsx
+- https://github.com/CopilotKit/CopilotKit/blob/main/examples/canvas/mastra/src/mastra/tools/index.ts
+- Adapt Project card fields/checklists to business profile and roadmap, Entity card to business facts, Note to diagnostic answers, Chart to verified metrics. Reuse bidirectional edit and progress UX; retain AMO's fixed four stages instead of a free-form canvas.
+- README architecture uses legacy useCoAgent/useCopilotAction; translate to verified v2 useAgent/useFrontendTool rather than copying old imports. Native interrupt only when pinned adapter supports it. Run example separately with its README setup (model key, pnpm install, pnpm dev).
+- Acceptance: edit a profile manually and via AI suggestion, reject stale changes, review evidence, approve exact revision once, resume after refresh.
+
+### P1 — custom chat and approval UX (AMO-31/51)
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/shadcn
+- Adapt local chat components, useAgent message rendering, useFrontendTool chart and useHumanInTheLoop picker into AMO-branded research cards and approval UI. Do not copy Built-in Agent runtime, fixed prompts, sample chart or taco demo. Use existing Mastra and verified approval contract.
+- Isolated demo: Node 20+, cd examples/shadcn; corepack enable; pnpm install; copy .env.example to .env.local and configure demo key/model; pnpm dev. Checks: pnpm typecheck, pnpm lint, pnpm build.
+- Acceptance: keyboard accessible chat, responsive layout, correct tool states and explicit approve/reject.
+
+### P1 — dashboard generative surfaces (AMO-52)
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/v2/generative-ui-shop
+- Reuse GenerativeUISurface pattern with allowlisted components and fallback. Replace featured products with project insights, product recommendations with AI service recommendations, cart suggestions with next actions. Use only authorized data and typed components; do not copy React Router, TanStack agent, Prisma/SQLite or commerce logic.
+- Upstream setup: root pnpm install; pnpm nx run-many -t build --projects=@copilotkit/react-core,@copilotkit/runtime; configure example .env; inside example pnpm prisma generate && pnpm db:setup; pnpm example-dev (localhost:3012). Use disposable demo DB only.
+- Gate on pinned version support; fallback to ordinary React cards. Acceptance: only intended surface changes; fallback works; invalid component/action rejected.
+
+### P1 — approval and contextual assistant reference (AMO-51/52)
+- https://github.com/CopilotKit/agents-everywhere-starter-kit
+- https://github.com/CopilotKit/agents-everywhere-starter-kit/tree/main/apps/web
+- Web template demonstrates page context, frontend tools, agent-rendered UI and reviewed server-side follow-up persistence. Adapt approval/save/read-back pattern to AMO roadmap; do not adopt Ambiguous AI, OpenAI agent SDK or rerun onboarding in AMO. README web command npm run dev:web; consult app README for dependencies and credentials.
+- Slack and mobile templates are optional future channel references, not MVP; no new mobile app or Slack integration.
+
+### P2 — alternative UI and multi-agent references
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/a2a-a2ui — restaurant finder demonstrates declarative UI. Review app/page.tsx and agent/prompt_builder.py for UI contracts only. Python/ADK/A2A stack is unnecessary for AMO; do not install. Evaluate fixed or catalog-based UI first.
+- https://github.com/CopilotKit/open-multi-agent-canvas — README states consolidated into https://github.com/CopilotKit/CopilotKit/tree/main/examples/showcases/multi-agent-canvas . Use as future multi-agent UX inspiration only; legacy LangGraph/Python/Cloud architecture is not AMO's Mastra stack. Defer to Mastra plan.
+
+### Discovery index and selection rules
+- https://github.com/orgs/CopilotKit/repositories — official repository discovery.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples — example index.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas — canvas patterns.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations — framework adapters; select Mastra.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/showcases — UX inspiration.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/v1 — legacy migration reference only.
+- https://github.com/CopilotKit/CopilotKit/tree/main/examples/v2 — preferred API examples; inspect exact example README and package.json before reuse.
+
+### Developer execution checklist
+1. Read AMO AGENTS.md if present, existing plan, package.json and lockfile; map current files before creating new ones.
+2. Clone upstream separately (git clone https://github.com/CopilotKit/CopilotKit.git); record git rev-parse HEAD. Read selected README, package.json, source and tests. Run only relevant example in isolation with nonproduction credentials.
+3. Adapt the smallest compatible UI pattern into AMO's existing components and routes. Record source permalink at reviewed commit, license obligations and changed files in PR. No new runtime, database or agent framework.
+4. Test manual and AI flows, malformed state, refresh, cancellation, explicit approval and account isolation. Use AMO's existing build/typecheck and browser test gates. Record preview URL and evidence.
+5. Map work to existing Linear issues above. Do not mark done based on upstream demo success; AMO must pass its own acceptance tests.
+
