@@ -11,7 +11,8 @@
     "start": "next start",
     "channel": "tsx --tsconfig tsconfig.channel.json channel-host.mts",
     "typecheck:channel": "tsc -p tsconfig.channel.json --noEmit",
-    "dev:infra": "node scripts/copilotkit-dev-infra.mjs"
+    "dev:infra": "node scripts/copilotkit-dev-infra.mjs",
+    "test": "tsx --test tests/*.test.mts"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.5",

@@ -6,6 +6,7 @@ import {
 } from "@copilotkit/runtime/v2";
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
+import { guardManagedChat } from "@/lib/managed-chat-guard";
 
 // AMO-30 must replace the demo identity with a verified server session.
 const managedKey = process.env.CPK_INTELLIGENCE_API_KEY;
@@ -44,10 +45,7 @@ const dispatch = handle(app);
 
 function handleRequest(request: Request) {
   // Never silently fall back to anonymous chat when managed auth is expected.
-  if (managedKey && !localDemo) {
-    return Response.json({ error: "Managed chat requires authentication setup" }, { status: 503 });
-  }
-  return dispatch(request);
+  return guardManagedChat(Boolean(managedKey), localDemo) ?? dispatch(request);
 }
 
 export const GET = handleRequest;
