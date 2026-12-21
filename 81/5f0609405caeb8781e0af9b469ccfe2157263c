@@ -1,0 +1,86 @@
+.env.example
+  h_d6ab5cbf015cfa 1-20
+.gitignore
+  h_d6ab5cbf015cfa 1-48
+LICENSE
+  h_d6ab5cbf015cfa 1-21
+README.md
+  h_d6ab5cbf015cfa 1-174
+channel-host.mts
+  h_d6ab5cbf015cfa 1-121
+channels.mts
+  h_d6ab5cbf015cfa 1-110
+docker-compose.intelligence.yml
+  h_d6ab5cbf015cfa 1-99
+fixtures/default.json
+  h_d6ab5cbf015cfa 1-88
+next.config.ts
+  h_d6ab5cbf015cfa 1-20
+package-lock.json
+  h_d6ab5cbf015cfa 1-18791
+package.json
+  h_d6ab5cbf015cfa 1-69
+postcss.config.mjs
+  h_d6ab5cbf015cfa 1-5
+public/file.svg
+  h_d6ab5cbf015cfa 1
+public/globe.svg
+  h_d6ab5cbf015cfa 1
+public/next.svg
+  h_d6ab5cbf015cfa 1
+public/vercel.svg
+  h_d6ab5cbf015cfa 1
+public/window.svg
+  h_d6ab5cbf015cfa 1
+scripts/copilotkit-dev-infra.mjs
+  h_d6ab5cbf015cfa 1-143
+src/agent.ts
+  h_d6ab5cbf015cfa 1-35
+src/app/api/copilotkit/[[...slug]]/route.ts
+  h_d6ab5cbf015cfa 1-42
+src/app/globals.css
+  h_d6ab5cbf015cfa 1-82
+src/app/layout.tsx
+  h_d6ab5cbf015cfa 1-47
+src/app/page.module.css
+  h_d6ab5cbf015cfa 1-50
+src/app/page.tsx
+  h_d6ab5cbf015cfa 1-175
+src/components/moon.tsx
+  h_d6ab5cbf015cfa 1-84
+src/components/proverbs.tsx
+  h_d6ab5cbf015cfa 1-49
+src/components/ui/button.tsx
+  h_d6ab5cbf015cfa 1-52
+src/components/ui/card.tsx
+  h_d6ab5cbf015cfa 1-85
+src/components/weather.tsx
+  h_d6ab5cbf015cfa 1-164
+src/lib/types.ts
+  h_d6ab5cbf015cfa 1-4
+src/lib/utils.ts
+  h_d6ab5cbf015cfa 1-7
+src/mastra/agents/index.ts
+  h_d6ab5cbf015cfa 1-65
+src/mastra/index.ts
+  h_d6ab5cbf015cfa 1-32
+src/mastra/model.ts
+  h_d6ab5cbf015cfa 1-92
+src/mastra/tools/index.ts
+  h_d6ab5cbf015cfa 1-106
+tsconfig.channel.json
+  h_d6ab5cbf015cfa 1-29
+tsconfig.json
+  h_d6ab5cbf015cfa 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "815f0609405caeb8781e0af9b469ccfe2157263c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
