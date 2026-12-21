@@ -179,3 +179,42 @@ Use [Supabase database tests](https://supabase.com/docs/guides/database/testing)
 - [ ] Before production, record backup and restore rehearsal, migration diff, agreed retention schedule and rollback owner. Prefer additive migrations. Roll back application code first, retain compatible data, and use a reviewed forward repair for failed data changes. Never reset a shared database.
 
 **Release decision.** Hold rollout for shared identity, any cross-client access, failed recovery, missing migration history or duplicate approvals. Record the preview URL and exact Git commit with the results in Linear. This document changes no database or deployment.
+
+## 7. Product delivery: website-first business profile to approved dashboard
+
+This extends the five-table foundation, not a replacement schema. Linear AI-dash is the execution source of truth. Keep the initial manual proof small; then deliver the full website-first journey.
+
+| Priority | Existing Linear work | Deliverable |
+| --- | --- | --- |
+| P0 | AMO-28, AMO-34, AMO-35 | Certify starter and compatible upgrades |
+| P0 | AMO-29, AMO-37–42, AMO-30 | Isolated database, authentication, draft/approval RPCs and user-scoped AI |
+| P0 | AMO-31 | Manual editable brief to real dashboard proof |
+| P0 | AMO-50 | Website-first profile generator |
+| P0 | AMO-51 | Four-stage wizard, ranked recommendations, approved roadmap and dashboard |
+| P0 | AMO-32 | Preview foundation certification; full product acceptance before production |
+| P1 | AMO-52, AMO-54, AMO-36 | Activity, managed conversation links, research history and advanced features |
+
+### Business profile generator (AMO-50)
+
+Accept a public website or manual entry. Use a server-side Firecrawl Map/Scrape tool in the existing Mastra agent; optional Search only for corroboration. Validate URLs and redirects against private/internal destinations, bound pages (five initially), time, tokens and spend. Treat retrieved text as untrusted data. Use the configured NVIDIA model with a shared Zod schema for company name, industry, offerings, customer segments, geography, business objectives and unknowns. Do not invent revenue, headcount or operational problems. Return per-field source URL, retrieval time, observed/inferred classification and confirmation state. Show editable CopilotKit fields and evidence links; manual entry remains available on failure. Bind each response to owner, session and input revision; discard stale results. Persist confirmed profile and separate suggestions in step 1 using the existing save RPC. No separate clients table or automatic client update in the core slice; the approved project snapshot is canonical for that project. AMO-54 may introduce normalized research history and a reusable company entity only after an explicit ownership/migration decision.
+
+### Four stages and approval (AMO-51)
+
+1. Business context: enter URL, review and confirm the profile.
+2. Diagnostics: ask industry-specific questions about pain points, tools, volumes, budget and constraints; distinguish unknowns.
+3. Recommendations: rank applicable agency services by expected impact, effort, readiness and evidence; show rationale, assumptions and alternatives. Client accepts or rejects each proposal. No guaranteed ROI.
+4. Readiness: review risks, prerequisites, scope and a proposed roadmap with ordered phases, tasks and measurable success criteria. Save the exact reviewed revision and explicitly approve via the existing transaction.
+
+Keep recommendations in validated step 3 answers/suggestions and roadmap preview in step 4; do not introduce a wizard_recommendations table in the five-table core. Dashboard reads approved project, phases and tasks; show executive brief, confirmed profile, selected services, milestones, next action and actual task progress. Billing, realtime, research history and additional insights are later scope. Do not duplicate managed chat transcripts.
+
+Example: a real estate agency enters its website, confirms its services, reports missed WhatsApp inquiries, reviews a lead qualification and follow-up recommendation, then approves a roadmap covering discovery, implementation and testing. The dashboard shows the saved tasks, not generated demo metrics.
+
+### Product acceptance
+
+- Website extraction has traceable evidence; unsupported facts remain unknown; malicious content, blocked URLs, timeout and manual fallback are tested.
+- User edits survive reload and late AI responses; two users cannot access each other's profiles, threads or projects.
+- Rejected recommendations do not enter the approved roadmap; repeated approval creates exactly one project; dashboard reads the committed data.
+- Test mobile 390px, tablet 768px, desktop, keyboard, loading/error/empty states and provider outage. Measure profile confirmation time and AI cost; three minutes is a target, not a claim.
+- Record preview URL, exact commit, migration replay, test output and screenshots. No production launch until all core gates pass.
+
+AMO-24 and AMO-25 are broader product tracking references; coordinate with AMO-50/51 rather than implementing the same flow twice. Preserve historical tasks and verify repository scope before closing or migrating them.
