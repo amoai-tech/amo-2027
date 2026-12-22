@@ -65,5 +65,8 @@
       "@ag-ui/encoder": "1.0.5",
       "@ag-ui/proto": "1.0.5"
     }
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

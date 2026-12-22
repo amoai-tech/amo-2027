@@ -1,0 +1,116 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createTool } from "@mastra/core/tools";
+import { createStep, createWorkflow } from "@mastra/core/workflows";
+import { RequestContext } from "@mastra/core/request-context";
+import { Agent } from "@mastra/core/agent";
+import { Memory } from "@mastra/memory";
+import { LibSQLStore } from "@mastra/libsql";
+import { MockLanguageModelV3 } from "ai/test";
+import { z } from "zod";
+
+function pkg(name: string) {
+  return JSON.parse(
+    readFileSync(new URL(`../node_modules/${name}/package.json`, import.meta.url), "utf8"),
+  ) as { version: string };
+}
+
+test("AMO-35 pins the Mastra 1.91 family and root Zod 4.6.7", () => {
+  assert.equal(pkg("@mastra/core").version, "1.91.0");
+  assert.equal(pkg("@mastra/memory").version, "1.45.0");
+  assert.equal(pkg("@mastra/libsql").version, "1.35.1");
+  assert.equal(pkg("@mastra/client-js").version, "1.66.1");
+  assert.equal(pkg("mastra").version, "1.44.1");
+  assert.equal(pkg("zod").version, "4.6.7");
+});
+
+test("Mastra tool receives server requestContext and validates Zod 4 schemas", async () => {
+  const userTool = createTool({
+    id: "who-am-i",
+    description: "Return the authenticated user from server request context.",
+    inputSchema: z.object({}),
+    outputSchema: z.object({ userId: z.string() }),
+    execute: async (_input, { requestContext }) => ({
+      userId: String(requestContext?.get("user")?.id ?? "missing"),
+    }),
+  });
+  const rc = new RequestContext();
+  rc.set("user", { id: "user-123" });
+  const result = await userTool.execute!({}, { requestContext: rc } as never);
+  assert.deepEqual(result, { userId: "user-123" });
+});
+
+test("Mastra workflow executes a typed step with Zod 4", async () => {
+  const step = createStep({
+    id: "greet",
+    inputSchema: z.object({ name: z.string() }),
+    outputSchema: z.object({ message: z.string() }),
+    execute: async ({ inputData }) => ({ message: `hello ${inputData.name}` }),
+  });
+  const workflow = createWorkflow({
+    id: "amo-compat-workflow",
+    inputSchema: z.object({ name: z.string() }),
+    outputSchema: z.object({ message: z.string() }),
+  })
+    .then(step)
+    .commit();
+  const run = await workflow.createRun();
+  const result = await run.start({ inputData: { name: "AMO" } });
+  assert.equal(result.status, "success");
+  assert.deepEqual(result.result, { message: "hello AMO" });
+});
+
+test("Mastra memory persists thread working memory with Zod 4 schema", async () => {
+  const memory = new Memory({
+    storage: new LibSQLStore({ id: "amo-compat-memory", url: "file::memory:" }),
+    options: {
+      workingMemory: {
+        enabled: true,
+        scope: "thread",
+        schema: z.object({
+          profile: z.object({ name: z.string(), tone: z.string().optional() }),
+        }),
+      },
+    },
+  });
+  const now = new Date();
+  await memory.saveThread({
+    thread: { id: "compat-thread", resourceId: "compat-user", title: "Compat", createdAt: now, updatedAt: now },
+  });
+  await memory.updateWorkingMemory({
+    threadId: "compat-thread",
+    resourceId: "compat-user",
+    workingMemory: JSON.stringify({ profile: { name: "Ana", tone: "direct" } }),
+  });
+  const wm = await memory.getWorkingMemory({ threadId: "compat-thread", resourceId: "compat-user" });
+  assert.match(wm ?? "", /Ana/);
+  assert.match(wm ?? "", /direct/);
+});
+
+test("Mastra structured output works with a mock model and Zod 4 (offline)", async () => {
+  const model = new MockLanguageModelV3({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: JSON.stringify({ name: "Ana", score: 7 }) }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage: {
+        inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 1, text: 1, reasoning: 0 },
+      },
+      warnings: [],
+    }),
+  });
+  const agent = new Agent({
+    id: "amo-compat-agent",
+    name: "AMO compatibility agent",
+    instructions: "Return the requested JSON object.",
+    model,
+  });
+  const response = await agent.generate("hi", {
+    structuredOutput: {
+      schema: z.object({ name: z.string(), score: z.number() }),
+      jsonPromptInjection: true,
+    },
+  });
+  assert.deepEqual(response.object, { name: "Ana", score: 7 });
+});
