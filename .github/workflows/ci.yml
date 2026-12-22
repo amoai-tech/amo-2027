@@ -72,6 +72,10 @@ jobs:
           # Keep npm audit exits for the parser/artifacts; the hard gate above already failed on critical.
           npm audit --json > "$out/full-head.json" || true
           npm audit --omit=dev --json > "$out/prod-head.json" || true
+          require_baseline=""
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            require_baseline="--require-baseline"
+          fi
           if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] \
              && git cat-file -e "$BASE_SHA:package-lock.json" 2>/dev/null; then
             mkdir -p "$out/base"
@@ -79,13 +83,17 @@ jobs:
             git show "$BASE_SHA:package-lock.json" > "$out/base/package-lock.json"
             (cd "$out/base" && npm audit --json > "$out/full-base.json" || true)
             (cd "$out/base" && npm audit --omit=dev --json > "$out/prod-base.json" || true)
+          elif [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            echo "WARNING: base \`${BASE_SHA}\` has no package-lock.json; audit-delta will fail closed." >> "$GITHUB_STEP_SUMMARY"
           fi
           {
             echo "### Audit delta"
             echo "- base: \`${BASE_SHA:-none}\`"
             echo "- head: \`$(git rev-parse HEAD)\`"
-            node scripts/audit-delta.mjs "$out/full-base.json" "$out/full-head.json" --fail-on high
-            node scripts/audit-delta.mjs "$out/prod-base.json" "$out/prod-head.json" --fail-on high
+            status=0
+            node scripts/audit-delta.mjs "$out/full-base.json" "$out/full-head.json" --fail-on high $require_baseline || status=$?
+            node scripts/audit-delta.mjs "$out/prod-base.json" "$out/prod-head.json" --fail-on high $require_baseline || status=$?
+            exit $status
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Optional: runs only after the Playwright harness exists (AMO-78/79/32 adds config + tests).
