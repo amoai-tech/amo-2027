@@ -1,0 +1,48 @@
+src/lib/contracts/business-profile.ts
+  h_3704a4357ee52f 84-92,97,99-102,104-106,108-111,113-122,125-139,229-240,243-250,252-268,270,272-281,283,285-287,289,291-293,297,301,303-310,313-316,318-325,330-337
+src/lib/contracts/wizard.ts
+  h_3704a4357ee52f 263,265,268,272-274,277,279,284-286,289,293,295-319,321-325,329,331-345,347-353,355-360,362-363,365-366,368,373,384-399,401,403-419,427-443,446
+tests/contracts-boundaries.test.mts
+  h_3704a4357ee52f 1-150
+tests/contracts-diagnostics.test.mts
+  h_3704a4357ee52f 1-89
+tests/contracts-profile.test.mts
+  h_3704a4357ee52f 1-111
+tests/contracts-project.test.mts
+  h_3704a4357ee52f 1-115
+tests/contracts-recommendations.test.mts
+  h_3704a4357ee52f 1-126
+tests/contracts-review.test.mts
+  h_3704a4357ee52f 2,4,14-18
+tests/contracts-roadmap.test.mts
+  h_3704a4357ee52f 1-87
+tests/contracts-rpc.test.mts
+  h_3704a4357ee52f 1-126
+tests/contracts-url.test.mts
+  h_3704a4357ee52f 1-46
+tests/contracts-wizard.test.mts
+  h_3704a4357ee52f 1-176
+tests/fixtures/contracts/common.mts
+  h_3704a4357ee52f 1-42
+tests/fixtures/contracts/huge.mts
+  h_3704a4357ee52f 1-47
+tests/fixtures/contracts/profiles.mts
+  h_3704a4357ee52f 1-147
+tests/fixtures/contracts/project.mts
+  h_3704a4357ee52f 1-75
+tests/fixtures/contracts/strategy.mts
+  h_3704a4357ee52f 1-277
+tests/fixtures/contracts/wizard.mts
+  h_3704a4357ee52f 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "576c5ca6454f121ee9026a72dc6593233037493d",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
