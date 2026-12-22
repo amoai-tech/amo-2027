@@ -1,0 +1,30 @@
+package.json
+  h_3704a4357ee52f 14
+src/lib/contracts/business-profile.ts
+  h_3704a4357ee52f 1-329
+src/lib/contracts/diagnostics.ts
+  h_3704a4357ee52f 1-97
+src/lib/contracts/index.ts
+  h_3704a4357ee52f 1-241
+src/lib/contracts/project.ts
+  h_3704a4357ee52f 1-171
+src/lib/contracts/roadmap.ts
+  h_3704a4357ee52f 1-189
+src/lib/contracts/strategy.ts
+  h_3704a4357ee52f 1-210
+src/lib/contracts/wizard.ts
+  h_3704a4357ee52f 1-466
+tests/contracts.test.mts
+  h_3704a4357ee52f 1-1892
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4177acda14cfb7869e90647a8c7b029b214f6a42",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
