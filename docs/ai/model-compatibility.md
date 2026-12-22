@@ -1,10 +1,20 @@
 # Mastra 1.91 / Zod 4.6.7 preflight evidence (2026-12-22)
 
-Pins: `@mastra/core 1.91.0`, `@mastra/memory 1.45.0`, `@mastra/libsql 1.35.1`, `@mastra/client-js 1.66.1`, `mastra 1.44.1`, root `zod 4.6.7`; old `@mastra/deployer`/`@mastra/loggers` overrides removed; `shell-quote 1.12.0` retained. Node 24.22.3.
+Pins: `@mastra/core 1.91.0`, `@mastra/memory 1.45.0`, `@mastra/libsql 1.35.1`, `@mastra/client-js 1.66.1`, `mastra 1.44.1`, root `zod 4.6.7`; old `@mastra/deployer`/`@mastra/loggers` overrides removed; `shell-quote 1.12.0` retained. Node `24.22.3`, npm `11.19.1`.
 
-Verified offline (no paid inference):
-- `npm ci` clean; `npm ls --all` exit 0; `npm test` 7/7; `npx tsc --noEmit`; `npm run typecheck:channel`; `npm run build`; `npm audit --omit=dev --audit-level=critical` exit 0.
-- `tests/mastra-compatibility.test.mts`: pinned versions, tool `requestContext`, typed workflow, thread working memory with Zod 4 schema, structured output with `MockLanguageModelV3`.
-- Fresh audit: 46 affected packages (0 critical, 29 high), down from PR #4's 55 (0 critical, 38 high). Remaining highs require reachability triage; see `docs/security/audit-baseline.md` in the runtime/CI branch.
-- Not yet verified: live NVIDIA streaming/tool continuation/structured output, managed Intelligence thread resume/restart, browser/Preview. These are AMO-75/30/72 gates requiring approval/credentials.
+**Tested code revision:** `07e5bf411d019252d89d8238a5eff9c28670500a` (package/test commit; this documentation commit changes no manifest). **Base branch:** PR #4 at `9e51420`.
+
+Verified offline (no paid inference, no production deployment):
+- `npm ci` clean; `npm ls --all` exit 0; **`npm test` 18/18**; `npx tsc --noEmit`; `npm run typecheck:channel`; **`npx --no-install mastra build`** (exit 0, `.mastra/output` produced); `npm run build`; `npm audit --omit=dev --audit-level=critical` exit 0.
+- `tests/mastra-compatibility.test.mts` now covers:
+  - pinned Mastra 1.91 family and Zod 4.6.7;
+  - tool `requestContext` and Zod 4 validation;
+  - typed workflow execution;
+  - thread working memory with a Zod 4 schema (legacy path);
+  - **resource-scoped working memory before the thread row exists, using the production `AgentState` schema with `.default([])`** — the path used by `weatherAgent` and the CopilotKit bridge;
+  - structured output with **both a V3 mock and a V2 mock** (`createMockModel` version `v2` from `@mastra/core/test-utils/llm-mock`) through `Agent.generate`;
+  - `ai@6.0.283` is now an explicit **devDependency** for `ai/test` (`MockLanguageModelV3`), so it no longer relies on transitive hoisting.
+- **Minimatch override is scoped, not global:** `readdir-glob` (the vulnerable consumer under `archiver`/`mastra`) is overridden to `minimatch@11.0.20`; `serve-handler` keeps `3.1.5`. `npm ls minimatch` resolves `glob`/`readdir-glob` to `11.0.20` (deduped) and `serve-handler` to `3.1.5`; `npm explain minimatch` confirms the override applies only to those consumers and `mastra build` succeeds with the scoped tree.
+- **Audit comparison (same window, `23:03:48Z`–`23:03:55Z`, Node 24.22.3 / npm 11.19.1 / registry.npmjs.org):** base PR #4 `9e51420` = 57 affected packages (0 critical, 39 high, 8 moderate, 10 low; 45 unique advisories); PR #8 `07e5bf4` = **44 affected packages (0 critical, 30 high, 7 moderate, 7 low; 40 unique advisories)**. No new advisories, no severity changes, 5 advisories and 13 packages resolved; `audit-delta` full and production both exit 0. Remaining highs need reachability triage in `docs/security/audit-baseline.md`.
+- Not yet verified: live NVIDIA streaming/tool continuation/structured output, managed Intelligence thread resume/restart, browser/Preview. These are AMO-75/30/72 gates requiring credentials/approval.
 - Rollback: revert this branch and `npm ci`; no storage or database migration.
