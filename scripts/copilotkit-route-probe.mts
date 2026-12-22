@@ -1,19 +1,17 @@
 // Route-level probe: imports the real route module and invokes every exported
 // HTTP method. Run only with NODE_ENV=production so the temporary fail-closed
 // guard returns before any agent/model dispatch.
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+const route = await import("../src/app/api/copilotkit/[[...slug]]/route.ts");
 
-const routePath = path.resolve(
-  process.cwd(),
-  "src/app/api/copilotkit/[[...slug]]/route.ts",
-);
-const route = await import(pathToFileURL(routePath).href);
+const calls = [
+  ["GET", route.GET],
+  ["POST", route.POST],
+  ["PATCH", route.PATCH],
+  ["DELETE", route.DELETE],
+] as const;
 
-const methods = ["GET", "POST", "PATCH", "DELETE"] as const;
 const results = [];
-for (const method of methods) {
-  const handler = route[method] as (request: Request) => Promise<Response>;
+for (const [method, handler] of calls) {
   const response = await handler(
     new Request("http://localhost/api/copilotkit", { method }),
   );

@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,6 +32,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify PR branch includes current base
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$BASE_SHA" HEAD; then
+            echo "::error::PR branch is behind base ${BASE_SHA}; merge or rebase the base branch and rerun CI."
+            exit 1
+          fi
+
       - name: Set up Node.js (pinned LTS; change Vercel project to 24.x or keep 26.x in both)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -59,6 +70,30 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Standalone server and fail-closed chat smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=3100 node scripts/start-standalone.mjs > "$RUNNER_TEMP/standalone.log" 2>&1 &
+          server_pid=$!
+          cleanup() { kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3100/; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/standalone.log" || true
+            echo "::error::standalone server did not become ready"
+            exit 1
+          fi
+          home_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/)
+          chat_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/copilotkit)
+          echo "standalone smoke: home=$home_code chat=$chat_code"
+          test "$home_code" = "200"
+          test "$chat_code" = "503"
+
       - name: Audit production dependencies (fail on critical)
         run: npm audit --omit=dev --audit-level=critical
 
@@ -73,6 +108,10 @@ jobs:
           # Keep npm audit exits for the parser/artifacts; the hard gate above already failed on critical.
           npm audit --json > "$out/full-head.json" || true
           npm audit --omit=dev --json > "$out/prod-head.json" || true
+          require_baseline=""
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            require_baseline="--require-baseline"
+          fi
           if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] \
              && git cat-file -e "$BASE_SHA:package-lock.json" 2>/dev/null; then
             mkdir -p "$out/base"
@@ -80,13 +119,17 @@ jobs:
             git show "$BASE_SHA:package-lock.json" > "$out/base/package-lock.json"
             (cd "$out/base" && npm audit --json > "$out/full-base.json" || true)
             (cd "$out/base" && npm audit --omit=dev --json > "$out/prod-base.json" || true)
+          elif [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            echo "WARNING: base \`${BASE_SHA}\` has no package-lock.json; audit-delta will fail closed." >> "$GITHUB_STEP_SUMMARY"
           fi
           {
             echo "### Audit delta"
             echo "- base: \`${BASE_SHA:-none}\`"
             echo "- head: \`$(git rev-parse HEAD)\`"
-            node scripts/audit-delta.mjs "$out/full-base.json" "$out/full-head.json" --fail-on high
-            node scripts/audit-delta.mjs "$out/prod-base.json" "$out/prod-head.json" --fail-on high
+            status=0
+            node scripts/audit-delta.mjs "$out/full-base.json" "$out/full-head.json" --fail-on high $require_baseline || status=$?
+            node scripts/audit-delta.mjs "$out/prod-base.json" "$out/prod-head.json" --fail-on high $require_baseline || status=$?
+            exit $status
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Optional: runs only after the Playwright harness exists (AMO-78/79/32 adds config + tests).
