@@ -260,128 +260,163 @@ function jsonEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/**
- * Wizard draft/session read model. `answers` and `suggestions` are separate
- * channels; `reviewSnapshot` freezes the exact reviewed revision.
- */
-export const wizardDraftSchema = wizardDraftObjectSchema.superRefine((draft, ctx) => {
-  const { answers, suggestions } = draft;
+type WizardDraftValue = z.infer<typeof wizardDraftObjectSchema>;
 
-  // Answers: only for steps <= currentStep, and a contiguous prefix.
+function validateFutureAnswers(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   STEP_KEYS.forEach((key, index) => {
     const step = index + 1;
-    if (answers[key] !== undefined && step > draft.currentStep) {
+    if (draft.answers[key] !== undefined && step > draft.currentStep) {
       addContractIssue(ctx, ["answers", key], `Step ${step} answers are not allowed while currentStep is ${draft.currentStep}`);
     }
   });
+}
+
+function validateAnswerContiguity(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   for (let step = 2; step <= 4; step += 1) {
     const key = STEP_KEYS[step - 1];
-    if (answers[key] === undefined) continue;
+    if (draft.answers[key] === undefined) continue;
     for (let earlier = 1; earlier < step; earlier += 1) {
-      if (answers[STEP_KEYS[earlier - 1]] === undefined) {
+      if (draft.answers[STEP_KEYS[earlier - 1]] === undefined) {
         addContractIssue(ctx, ["answers", key], `Step ${earlier} answers are required before step ${step} answers`);
       }
     }
   }
+}
+
+function validateRequiredPreviousAnswers(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   for (let step = 2; step <= draft.currentStep; step += 1) {
     const previousKey = STEP_KEYS[step - 2];
-    if (answers[previousKey] === undefined) {
+    if (draft.answers[previousKey] === undefined) {
       addContractIssue(ctx, ["answers", previousKey], `Step ${step - 1} answers are required before advancing to step ${step}`);
     }
   }
+}
 
-  // Suggestions: steps <= currentStep, bound to a revision no newer than this draft.
-  STEP_KEYS.forEach((key, index) => {
-    const step = index + 1;
-    const suggestion = suggestions[key];
-    if (suggestion === undefined) return;
-    if (step > draft.currentStep) {
-      addContractIssue(ctx, ["suggestions", key], `Step ${step} suggestions are not allowed while currentStep is ${draft.currentStep}`);
-    }
-    if (suggestion.inputRevision > draft.revision) {
-      addContractIssue(
-        ctx,
-        ["suggestions", key, "inputRevision"],
-        `Suggestion inputRevision ${suggestion.inputRevision} cannot be newer than draft revision ${draft.revision}`,
-      );
-    }
-  });
+function validateDraftAnswerSteps(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  validateFutureAnswers(draft, ctx);
+  validateAnswerContiguity(draft, ctx);
+  validateRequiredPreviousAnswers(draft, ctx);
+}
 
-  // reviewedRevision and reviewSnapshot are always a pair.
+function validateSuggestionForStep(
+  draft: WizardDraftValue,
+  key: (typeof STEP_KEYS)[number],
+  step: number,
+  ctx: z.RefinementCtx,
+): void {
+  const suggestion = draft.suggestions[key];
+  if (suggestion === undefined) return;
+  if (step > draft.currentStep) {
+    addContractIssue(ctx, ["suggestions", key], `Step ${step} suggestions are not allowed while currentStep is ${draft.currentStep}`);
+  }
+  if (suggestion.inputRevision > draft.revision) {
+    addContractIssue(
+      ctx,
+      ["suggestions", key, "inputRevision"],
+      `Suggestion inputRevision ${suggestion.inputRevision} cannot be newer than draft revision ${draft.revision}`,
+    );
+  }
+}
+
+function validateDraftSuggestions(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  STEP_KEYS.forEach((key, index) => validateSuggestionForStep(draft, key, index + 1, ctx));
+}
+
+function validateReviewFieldPair(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   if ((draft.reviewedRevision === null) !== (draft.reviewSnapshot === null)) {
     addContractIssue(ctx, ["reviewedRevision"], "reviewedRevision and reviewSnapshot must be set together");
   }
+}
 
+function validateDraftStatus(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  if (draft.reviewedRevision !== null) {
+    addContractIssue(ctx, ["reviewedRevision"], "A draft must not carry reviewedRevision; edits invalidate review (review -> draft)");
+  }
+  if (draft.reviewSnapshot !== null) {
+    addContractIssue(ctx, ["reviewSnapshot"], "A draft must not carry a reviewSnapshot; edits invalidate review (review -> draft)");
+  }
+  if (draft.approvedAt !== null) {
+    addContractIssue(ctx, ["approvedAt"], "approvedAt is only allowed when status is approved");
+  }
+}
+
+function validateAbandonedStatus(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  if (draft.reviewedRevision !== null) {
+    addContractIssue(ctx, ["reviewedRevision"], "An abandoned session must not carry reviewedRevision");
+  }
+  if (draft.reviewSnapshot !== null) {
+    addContractIssue(ctx, ["reviewSnapshot"], "An abandoned session must not carry a reviewSnapshot");
+  }
+  if (draft.approvedAt !== null) {
+    addContractIssue(ctx, ["approvedAt"], "An abandoned session cannot have approvedAt");
+  }
+}
+
+/** Handles the draft/abandoned short-circuit states; returns true when handled. */
+function validateNonReviewStatus(draft: WizardDraftValue, ctx: z.RefinementCtx): boolean {
   if (draft.status === "draft") {
-    if (draft.reviewedRevision !== null) {
-      addContractIssue(ctx, ["reviewedRevision"], "A draft must not carry reviewedRevision; edits invalidate review (review -> draft)");
-    }
-    if (draft.reviewSnapshot !== null) {
-      addContractIssue(ctx, ["reviewSnapshot"], "A draft must not carry a reviewSnapshot; edits invalidate review (review -> draft)");
-    }
-    if (draft.approvedAt !== null) {
-      addContractIssue(ctx, ["approvedAt"], "approvedAt is only allowed when status is approved");
-    }
-    return;
+    validateDraftStatus(draft, ctx);
+    return true;
   }
-
   if (draft.status === "abandoned") {
-    if (draft.reviewedRevision !== null) {
-      addContractIssue(ctx, ["reviewedRevision"], "An abandoned session must not carry reviewedRevision");
-    }
-    if (draft.reviewSnapshot !== null) {
-      addContractIssue(ctx, ["reviewSnapshot"], "An abandoned session must not carry a reviewSnapshot");
-    }
-    if (draft.approvedAt !== null) {
-      addContractIssue(ctx, ["approvedAt"], "An abandoned session cannot have approvedAt");
-    }
-    return;
+    validateAbandonedStatus(draft, ctx);
+    return true;
   }
+  return false;
+}
 
-  // status === "review" | "approved"
+function validateReviewState(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   if (draft.currentStep !== 4) {
     addContractIssue(ctx, ["currentStep"], "Review and approval require currentStep to be 4");
   }
   STEP_KEYS.forEach((key) => {
-    if (answers[key] === undefined) {
+    if (draft.answers[key] === undefined) {
       addContractIssue(ctx, ["answers", key], "Review and approval require answers for all four steps");
     }
   });
-
   if (draft.reviewedRevision === null) {
     addContractIssue(ctx, ["reviewedRevision"], "Review and approval require reviewedRevision");
   } else if (draft.reviewedRevision !== draft.revision) {
     addContractIssue(ctx, ["reviewedRevision"], "reviewedRevision must equal the current revision at review/approval time");
   }
-
   if (draft.reviewSnapshot === null) {
     addContractIssue(ctx, ["reviewSnapshot"], "Review and approval require reviewSnapshot");
-  } else {
-    const snapshot = draft.reviewSnapshot;
-    if (draft.reviewedRevision !== null && snapshot.revision !== draft.reviewedRevision) {
-      addContractIssue(ctx, ["reviewSnapshot", "revision"], "reviewSnapshot.revision must equal reviewedRevision");
-    }
-    if (answers.step1 !== undefined && !jsonEqual(snapshot.profile, answers.step1)) {
-      addContractIssue(ctx, ["reviewSnapshot", "profile"], "reviewSnapshot.profile must match the saved step 1 answer");
-    }
-    if (answers.step2 !== undefined && !jsonEqual(snapshot.diagnostics, answers.step2)) {
-      addContractIssue(ctx, ["reviewSnapshot", "diagnostics"], "reviewSnapshot.diagnostics must match the saved step 2 answer");
-    }
-    if (answers.step3 !== undefined) {
-      const accepted = answers.step3.recommendations.filter((recommendation) => recommendation.decision === "accepted");
-      if (!jsonEqual(snapshot.recommendations, accepted)) {
-        addContractIssue(
-          ctx,
-          ["reviewSnapshot", "recommendations"],
-          "reviewSnapshot.recommendations must equal the accepted recommendations from step 3",
-        );
-      }
-    }
-    if (answers.step4 !== undefined && !jsonEqual(snapshot.strategyBrief, answers.step4)) {
-      addContractIssue(ctx, ["reviewSnapshot", "strategyBrief"], "reviewSnapshot.strategyBrief must match the saved step 4 answer");
-    }
+  } else if (draft.reviewedRevision !== null && draft.reviewSnapshot.revision !== draft.reviewedRevision) {
+    addContractIssue(ctx, ["reviewSnapshot", "revision"], "reviewSnapshot.revision must equal reviewedRevision");
   }
+}
 
+function validateSnapshotRecommendations(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  const snapshot = draft.reviewSnapshot;
+  const step3 = draft.answers.step3;
+  if (snapshot === null || step3 === undefined) return;
+  const accepted = step3.recommendations.filter((recommendation) => recommendation.decision === "accepted");
+  if (!jsonEqual(snapshot.recommendations, accepted)) {
+    addContractIssue(
+      ctx,
+      ["reviewSnapshot", "recommendations"],
+      "reviewSnapshot.recommendations must equal the accepted recommendations from step 3",
+    );
+  }
+}
+
+function validateSnapshotAgainstAnswers(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  const snapshot = draft.reviewSnapshot;
+  if (snapshot === null) return;
+  const { answers } = draft;
+  if (answers.step1 !== undefined && !jsonEqual(snapshot.profile, answers.step1)) {
+    addContractIssue(ctx, ["reviewSnapshot", "profile"], "reviewSnapshot.profile must match the saved step 1 answer");
+  }
+  if (answers.step2 !== undefined && !jsonEqual(snapshot.diagnostics, answers.step2)) {
+    addContractIssue(ctx, ["reviewSnapshot", "diagnostics"], "reviewSnapshot.diagnostics must match the saved step 2 answer");
+  }
+  validateSnapshotRecommendations(draft, ctx);
+  if (answers.step4 !== undefined && !jsonEqual(snapshot.strategyBrief, answers.step4)) {
+    addContractIssue(ctx, ["reviewSnapshot", "strategyBrief"], "reviewSnapshot.strategyBrief must match the saved step 4 answer");
+  }
+}
+
+function validateApprovalState(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
   if (draft.status === "approved") {
     if (draft.approvedAt === null) {
       addContractIssue(ctx, ["approvedAt"], "An approved session requires approvedAt");
@@ -389,8 +424,25 @@ export const wizardDraftSchema = wizardDraftObjectSchema.superRefine((draft, ctx
   } else if (draft.approvedAt !== null) {
     addContractIssue(ctx, ["approvedAt"], "approvedAt is only allowed when status is approved");
   }
-});
+}
+
+function validateWizardDraft(draft: WizardDraftValue, ctx: z.RefinementCtx): void {
+  validateDraftAnswerSteps(draft, ctx);
+  validateDraftSuggestions(draft, ctx);
+  validateReviewFieldPair(draft, ctx);
+  if (validateNonReviewStatus(draft, ctx)) return;
+  validateReviewState(draft, ctx);
+  validateSnapshotAgainstAnswers(draft, ctx);
+  validateApprovalState(draft, ctx);
+}
+
+/**
+ * Wizard draft/session read model. `answers` and `suggestions` are separate
+ * channels; `reviewSnapshot` freezes the exact reviewed revision.
+ */
+export const wizardDraftSchema = wizardDraftObjectSchema.superRefine(validateWizardDraft);
 export type WizardDraft = z.infer<typeof wizardDraftSchema>;
+
 
 // ---------------------------------------------------------------------------
 // RPC input contracts (AMO-40 / AMO-41 handoff)

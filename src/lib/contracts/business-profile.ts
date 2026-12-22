@@ -81,48 +81,62 @@ export const serviceIdSchema = z
  * hosts, and loopback/private/link-local/CGNAT/multicast IP literals.
  */
 export function isPublicHttpUrl(value: string): boolean {
+  const url = parseHttpUrl(value);
+  if (url === null) return false;
+  const host = normalizeHostname(url);
+  if (isBlockedHostname(host)) return false;
+  if (host.includes(":")) return !isBlockedIpv6(host);
+  return isPublicHostname(host);
+}
+
+function parseHttpUrl(value: string): URL | null {
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return false;
+    return null;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
-  if (url.username !== "" || url.password !== "") return false;
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  return url;
+}
 
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "" || host === "localhost") return false;
-  if (host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
-    return false;
-  }
+function normalizeHostname(url: URL): string {
+  return url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+}
 
-  if (host.includes(":")) {
-    // IPv6 literal: reject loopback, unspecified, mapped IPv4, unique-local,
-    // link-local and multicast ranges. (DNS-based SSRF checks live in AMO-50.)
-    if (host === "::" || host === "::1" || host === "0:0:0:0:0:0:0:0" || host === "0:0:0:0:0:0:0:1") {
-      return false;
-    }
-    if (host.startsWith("::ffff:") || host.startsWith("fc") || host.startsWith("fd")) return false;
-    if (/^fe[89ab]/.test(host) || host.startsWith("ff")) return false;
-    return true;
-  }
+function isBlockedHostname(host: string): boolean {
+  if (host === "" || host === "localhost") return true;
+  return host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal");
+}
 
+function isBlockedIpv6(host: string): boolean {
+  // Reject loopback, unspecified, mapped IPv4, unique-local, link-local and
+  // multicast ranges. (DNS-based SSRF checks live in AMO-50.)
+  const blockedExact = ["::", "::1", "0:0:0:0:0:0:0:0", "0:0:0:0:0:0:0:1"];
+  if (blockedExact.includes(host)) return true;
+  if (host.startsWith("::ffff:") || host.startsWith("fc") || host.startsWith("fd")) return true;
+  return /^fe[89ab]/.test(host) || host.startsWith("ff");
+}
+
+function isPublicHostname(host: string): boolean {
   const labels = host.split(".");
   if (labels.some((label) => label === "")) return false;
-  if (labels.every((label) => /^\d{1,3}$/.test(label))) {
-    if (labels.length !== 4) return false;
-    const octets = labels.map(Number);
-    if (octets.some((octet) => octet > 255)) return false;
-    const [a, b] = octets;
-    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-    return true;
-  }
-  // A public hostname needs at least two labels (rejects intranet-style hosts).
-  return labels.length >= 2;
+  const numericLabels = labels.every((label) => /^\d{1,3}$/.test(label));
+  if (!numericLabels) return labels.length >= 2;
+  if (labels.length !== 4) return false;
+  const octets = labels.map(Number);
+  if (octets.some((octet) => octet > 255)) return false;
+  return !isPrivateIpv4(octets);
+}
+
+function isPrivateIpv4(octets: number[]): boolean {
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return a === 100 && b >= 64 && b <= 127;
 }
 
 /** Bounded public http(s) URL (evidence source or company website). */
@@ -212,82 +226,113 @@ function addContractIssue(ctx: z.RefinementCtx, path: (string | number)[], messa
   ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
 }
 
-function validateProfile(
-  profile: z.infer<typeof businessProfileObjectSchema>,
+type Profile = z.infer<typeof businessProfileObjectSchema>;
+
+/**
+ * "unknown" means no value: null scalar or empty list. A known/suggested
+ * field must carry a value. This keeps "unknown" unambiguous for UI/DB/AI.
+ */
+function validateProfileScalar(
+  value: string | null,
+  isUnknown: boolean,
+  path: (string | number)[],
+  fieldName: string,
+  label: string,
   ctx: z.RefinementCtx,
-  mode: ProfileMode,
 ): void {
+  if (isUnknown) {
+    if (value !== null) addContractIssue(ctx, path, `${label} must be null when ${fieldName} is unknown`);
+  } else if (value === null) {
+    addContractIssue(ctx, path, `${label} is required unless ${fieldName} is unknown`);
+  }
+}
+
+function validateProfileScalars(profile: Profile, ctx: z.RefinementCtx): void {
   const confirmation = profile.fieldConfirmation;
+  validateProfileScalar(
+    profile.company.name,
+    confirmation.companyName === "unknown",
+    ["company", "name"],
+    "companyName",
+    "company.name",
+    ctx,
+  );
+  validateProfileScalar(
+    profile.industry,
+    confirmation.industry === "unknown",
+    ["industry"],
+    "industry",
+    "industry",
+    ctx,
+  );
+}
 
-  // "unknown" means no value: null scalar or empty list. A known/suggested
-  // field must carry a value. This keeps "unknown" unambiguous for UI/DB/AI.
-  if (confirmation.companyName === "unknown") {
-    if (profile.company.name !== null) {
-      addContractIssue(ctx, ["company", "name"], "company.name must be null when companyName is unknown");
-    }
-  } else if (profile.company.name === null) {
-    addContractIssue(ctx, ["company", "name"], "company.name is required unless companyName is unknown");
+const PROFILE_LIST_FIELDS = ["offerings", "segments", "geography", "objectives"] as const;
+
+function validateProfileListField(
+  field: string,
+  values: readonly string[],
+  confirmationState: ConfirmationState,
+  ctx: z.RefinementCtx,
+): void {
+  if (confirmationState === "unknown") {
+    if (values.length > 0) addContractIssue(ctx, [field], `${field} must be empty when ${field} is unknown`);
+  } else if (values.length === 0) {
+    addContractIssue(ctx, [field], `${field} requires at least one value unless marked unknown`);
   }
+}
 
-  if (confirmation.industry === "unknown") {
-    if (profile.industry !== null) {
-      addContractIssue(ctx, ["industry"], "industry must be null when industry is unknown");
-    }
-  } else if (profile.industry === null) {
-    addContractIssue(ctx, ["industry"], "industry is required unless industry is unknown");
+function validateProfileLists(profile: Profile, ctx: z.RefinementCtx): void {
+  for (const field of PROFILE_LIST_FIELDS) {
+    validateProfileListField(field, profile[field], profile.fieldConfirmation[field], ctx);
   }
+}
 
-  const listFields = [
-    ["offerings", profile.offerings],
-    ["segments", profile.segments],
-    ["geography", profile.geography],
-    ["objectives", profile.objectives],
-  ] as const;
-  for (const [field, values] of listFields) {
-    if (confirmation[field] === "unknown") {
-      if (values.length > 0) {
-        addContractIssue(ctx, [field], `${field} must be empty when ${field} is unknown`);
-      }
-    } else if (values.length === 0) {
-      addContractIssue(ctx, [field], `${field} requires at least one value unless marked unknown`);
-    }
-  }
-
-  // Profile evidence is per-field: every item must name one of the profile fields.
+/** Profile evidence is per-field: every item must name one of the profile fields. */
+function validateProfileEvidence(profile: Profile, ctx: z.RefinementCtx): void {
+  const profileFields = PROFILE_FIELD_KEYS as readonly string[];
   profile.evidence.forEach((item, index) => {
     if (!item.field) {
       addContractIssue(ctx, ["evidence", index, "field"], "Profile evidence requires a profile field");
-    } else if (!(PROFILE_FIELD_KEYS as readonly string[]).includes(item.field)) {
+    } else if (!profileFields.includes(item.field)) {
       addContractIssue(ctx, ["evidence", index, "field"], `Unknown profile field "${item.field}"`);
     }
   });
+}
 
-  if (mode === "confirmed") {
-    for (const key of PROFILE_FIELD_KEYS) {
-      if (confirmation[key] === "suggested") {
-        addContractIssue(
-          ctx,
-          ["fieldConfirmation", key],
-          "A confirmed profile cannot contain suggested fields; resolve each field to confirmed or unknown",
-        );
-      }
-    }
-    if (confirmation.companyName !== "confirmed") {
-      addContractIssue(ctx, ["fieldConfirmation", "companyName"], "A confirmed profile requires companyName to be confirmed");
+function validateConfirmedProfile(confirmation: FieldConfirmation, ctx: z.RefinementCtx): void {
+  for (const key of PROFILE_FIELD_KEYS) {
+    if (confirmation[key] === "suggested") {
+      addContractIssue(
+        ctx,
+        ["fieldConfirmation", key],
+        "A confirmed profile cannot contain suggested fields; resolve each field to confirmed or unknown",
+      );
     }
   }
+  if (confirmation.companyName !== "confirmed") {
+    addContractIssue(ctx, ["fieldConfirmation", "companyName"], "A confirmed profile requires companyName to be confirmed");
+  }
+}
 
-  if (mode === "suggested") {
-    for (const key of PROFILE_FIELD_KEYS) {
-      if (confirmation[key] === "confirmed") {
-        addContractIssue(
-          ctx,
-          ["fieldConfirmation", key],
-          "An AI profile suggestion cannot mark a field confirmed; only the client confirms answers",
-        );
-      }
+function validateSuggestedProfile(confirmation: FieldConfirmation, ctx: z.RefinementCtx): void {
+  for (const key of PROFILE_FIELD_KEYS) {
+    if (confirmation[key] === "confirmed") {
+      addContractIssue(
+        ctx,
+        ["fieldConfirmation", key],
+        "An AI profile suggestion cannot mark a field confirmed; only the client confirms answers",
+      );
     }
   }
+}
+
+function validateProfile(profile: Profile, ctx: z.RefinementCtx, mode: ProfileMode): void {
+  validateProfileScalars(profile, ctx);
+  validateProfileLists(profile, ctx);
+  validateProfileEvidence(profile, ctx);
+  if (mode === "confirmed") validateConfirmedProfile(profile.fieldConfirmation, ctx);
+  if (mode === "suggested") validateSuggestedProfile(profile.fieldConfirmation, ctx);
 }
 
 /**
