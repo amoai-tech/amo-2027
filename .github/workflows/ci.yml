@@ -32,6 +32,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify PR branch includes current base
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$BASE_SHA" HEAD; then
+            echo "::error::PR branch is behind base ${BASE_SHA}; merge or rebase the base branch and rerun CI."
+            exit 1
+          fi
+
       - name: Set up Node.js (pinned LTS; change Vercel project to 24.x or keep 26.x in both)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -57,6 +69,30 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Standalone server and fail-closed chat smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=3100 node scripts/start-standalone.mjs > "$RUNNER_TEMP/standalone.log" 2>&1 &
+          server_pid=$!
+          cleanup() { kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3100/; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/standalone.log" || true
+            echo "::error::standalone server did not become ready"
+            exit 1
+          fi
+          home_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/)
+          chat_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/copilotkit)
+          echo "standalone smoke: home=$home_code chat=$chat_code"
+          test "$home_code" = "200"
+          test "$chat_code" = "503"
 
       - name: Audit production dependencies (fail on critical)
         run: npm audit --omit=dev --audit-level=critical
