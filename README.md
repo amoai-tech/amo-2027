@@ -4,7 +4,7 @@ This is a starter template for building AI agents using [Mastra](https://mastra.
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 24.22.3 (see `.nvmrc`; minimum supported by Mastra 1.91 and Supabase JS is Node 22.13+)
 - Any of the following package managers:
   - npm (default)
   - [pnpm](https://pnpm.io/installation)
@@ -97,7 +97,7 @@ The following scripts can also be run using your preferred package manager:
 - `dev:agent` - Starts only the Mastra agent server
 - `dev:debug` - Starts development servers with debug logging enabled
 - `build` - Builds the application for production
-- `start` - Starts the production server
+- `start` - Starts the production standalone server (after `npm run build`; copies `public` and `.next/static`)
 - `channel` - Holds an Intelligence Channel open (see "Running a Channel" above)
 - `typecheck:channel` - Type-checks the Channel host and the agent tree it imports
 
@@ -118,21 +118,21 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ## CopilotKit Intelligence & Threads (Optional)
 
 CopilotKit Intelligence adds durable thread history and cross-session memory to
-your agent. It requires a `COPILOTKIT_LICENSE_TOKEN`, a
-`CPK_INTELLIGENCE_API_KEY`, and a running local
-Intelligence stack (Docker Desktop + a local Intelligence repo checkout).
+your agent. Managed Intelligence is configured with `CPK_INTELLIGENCE_API_KEY`
+written by the CopilotKit CLI; the older local Docker / license-token setup is
+legacy and not required for AMO 2027. See
+https://docs.copilotkit.ai/intelligence/quickstart. AMO 2027 must authenticate
+every caller and scope threads before enabling this in Preview/Production
+(see AMO-30/72; the temporary guard fails closed outside development).
 
-### Prerequisites
+### Legacy self-hosted Intelligence stack (optional, not required)
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) running
-- A `COPILOTKIT_LICENSE_TOKEN` (obtain from [CopilotKit Cloud](https://cloud.copilotkit.ai))
-- A `CPK_INTELLIGENCE_API_KEY` for the Intelligence project
-- The [Intelligence repo](https://github.com/CopilotKit/Intelligence) cloned
-  locally. The `docker-compose.intelligence.yml` defaults to a sibling
-  directory at `../../../Intelligence` relative to this starter; override with
-  the `INTELLIGENCE_REPO` env var if your checkout is elsewhere.
+The self-hosted `docker-compose.intelligence.yml` requires a local Intelligence
+checkout that is no longer documented here; do not clone the removed
+`CopilotKit/Intelligence` repository. Use managed Intelligence unless the team
+explicitly approves a self-hosted deployment.
 
-### Start the intelligence stack
+### Start the legacy intelligence stack
 
 ```bash
 # From inside this starter directory:

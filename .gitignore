@@ -47,9 +47,12 @@ next-env.d.ts
 # Added by CopilotKit CLI: browser snapshots a coding agent writes.
 .playwright-mcp/
 
-# Supabase local CLI state and local signing keys (never commit secrets).
-# supabase/.gitignore also covers .temp/ and .branches/; duplicated here so
-# root-level ignore rules stay explicit.
+# AMO 2027 local/security artifacts
+.copilotkit/
 supabase/.temp/
 supabase/.branches/
 supabase/signing_keys.json
+playwright/.auth/
+test-results/
+playwright-report/
+blob-report/

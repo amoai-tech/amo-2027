@@ -8,13 +8,17 @@
     "dev:ui": "next dev --turbopack",
     "dev:debug": "LOG_LEVEL=debug npm run dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start-standalone.mjs",
     "channel": "tsx --tsconfig tsconfig.channel.json channel-host.mts",
     "typecheck:channel": "tsc -p tsconfig.channel.json --noEmit",
     "dev:infra": "node scripts/copilotkit-dev-infra.mjs",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts",
-    "test:db": "supabase test db"
+    "test": "tsx --test tests/*.test.mts",
+    "start:standalone": "node scripts/start-standalone.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:db": "supabase test db",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.5",
@@ -22,9 +26,9 @@
     "@ai-sdk/anthropic": "^2.0.109",
     "@ai-sdk/google": "^2.0.102",
     "@ai-sdk/openai": "^2.0.42",
-    "@copilotkit/channels": "0.13.0",
-    "@copilotkit/react-core": "1.92.0",
-    "@copilotkit/runtime": "1.92.0",
+    "@copilotkit/channels": "0.13.1",
+    "@copilotkit/react-core": "1.93.1",
+    "@copilotkit/runtime": "1.93.1",
     "@libsql/client": "^0.15.15",
     "@mastra/client-js": "1.23.2",
     "@mastra/core": "1.41.0",
@@ -59,7 +63,8 @@
     "@ag-ui/encoder": "1.0.5",
     "@ag-ui/proto": "1.0.5",
     "@mastra/loggers": "1.2.0",
-    "@mastra/deployer": "1.41.0"
+    "@mastra/deployer": "1.41.0",
+    "shell-quote": "1.12.0"
   },
   "pnpm": {
     "overrides": {
@@ -68,5 +73,8 @@
       "@ag-ui/encoder": "1.0.5",
       "@ag-ui/proto": "1.0.5"
     }
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }
