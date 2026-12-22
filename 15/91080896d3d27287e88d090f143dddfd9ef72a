@@ -1,0 +1,16 @@
+.codacy.yml
+  h_d6ab5cbf015cfa 1-5
+scripts/copilotkit-route-probe.mts
+  h_d6ab5cbf015cfa 4,6-11,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1591080896d3d27287e88d090f143dddfd9ef72a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
