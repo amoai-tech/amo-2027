@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per PR (or per main push); newer pushes cancel stale runs.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Test the PR head (the commit Vercel previews), not the synthetic merge ref.
+          # Documented pattern: actions/checkout README, "Checkout pull request HEAD commit instead of merge commit".
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js (pinned LTS; change Vercel project to 24.x or keep 26.x in both)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+          # package.json has no packageManager/devEngines field, so caching must be explicit.
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Verify npm ci did not rewrite manifests
+        run: git diff --exit-code -- package.json package-lock.json
+
+      - name: Typecheck app and channel
+        run: |
+          set -euo pipefail
+          npx tsc --noEmit
+          npm run typecheck:channel
+
+      - name: Unit tests (offline)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Audit production dependencies (fail on critical)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Audit baseline vs head (fail on new high or critical)
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audit"
+          mkdir -p "$out"
+          # Keep npm audit exits for the parser/artifacts; the hard gate above already failed on critical.
+          npm audit --json > "$out/full-head.json" || true
+          npm audit --omit=dev --json > "$out/prod-head.json" || true
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BASE_SHA:package-lock.json" 2>/dev/null; then
+            mkdir -p "$out/base"
+            git show "$BASE_SHA:package.json" > "$out/base/package.json"
+            git show "$BASE_SHA:package-lock.json" > "$out/base/package-lock.json"
+            (cd "$out/base" && npm audit --json > "$out/full-base.json" || true)
+            (cd "$out/base" && npm audit --omit=dev --json > "$out/prod-base.json" || true)
+          fi
+          {
+            echo "### Audit delta"
+            echo "- base: \`${BASE_SHA:-none}\`"
+            echo "- head: \`$(git rev-parse HEAD)\`"
+            node scripts/audit-delta.mjs "$out/full-base.json" "$out/full-head.json" --fail-on high
+            node scripts/audit-delta.mjs "$out/prod-base.json" "$out/prod-head.json" --fail-on high
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Optional: runs only after the Playwright harness exists (AMO-78/79/32 adds config + tests).
+      # Keep it in this single workflow; do not add a separate playwright.yml.
+      - name: Install Playwright Chromium
+        if: ${{ hashFiles('playwright.config.ts') != '' }}
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests against the local standalone build
+        if: ${{ hashFiles('playwright.config.ts') != '' }}
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() && hashFiles('playwright.config.ts') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/audit/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Record exact-commit evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### CI evidence"
+            echo "- checked-out HEAD: \`$(git rev-parse HEAD)\`"
+            echo "- workflow event SHA: \`${{ github.sha }}\`"
+            echo "- PR head (Vercel preview SHA): \`${{ github.event.pull_request.head.sha || 'n/a' }}\`"
+            echo "- base SHA: \`${{ github.event.pull_request.base.sha || github.event.before || 'n/a' }}\`"
+            echo "- Node / npm: \`$(node -v)\` / \`$(npm -v)\`"
+            echo "- package-lock.json sha256: \`$(sha256sum package-lock.json | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
