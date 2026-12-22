@@ -46,3 +46,12 @@ next-env.d.ts
 
 # Added by CopilotKit CLI: browser snapshots a coding agent writes.
 .playwright-mcp/
+
+# AMO 2027 local/security artifacts
+.copilotkit/
+supabase/.temp/
+supabase/.branches/
+playwright/.auth/
+test-results/
+playwright-report/
+blob-report/
