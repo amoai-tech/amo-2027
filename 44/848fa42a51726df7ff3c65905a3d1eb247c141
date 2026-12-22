@@ -1,0 +1,16 @@
+package-lock.json
+  h_d6ab5cbf015cfa 46-48
+package.json
+  h_d6ab5cbf015cfa 63-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44848fa42a51726df7ff3c65905a3d1eb247c141",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
