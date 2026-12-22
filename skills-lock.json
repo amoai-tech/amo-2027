@@ -1,0 +1,96 @@
+{
+  "skills": {
+    "channels-setup": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "096f475834f2b21974fdd477e2c3407cf5410debc881360153ec293671ea7d02",
+      "skillPath": "skills/channels-setup/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "copilotkit": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "484d0a65f119b30fcd17fbf961dc23d55f124a120d1096a6c533f542ee4e990c",
+      "skillPath": "skills/copilotkit/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "copilotkit-channels": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "f32ad78afc95858d3997a6cb3a5a907ca3ff85877be6aff65f76233bb39fce28",
+      "skillPath": "skills/copilotkit-channels/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "copilotkit-cli": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "5d00d008b502eb832ecc7dfe2da4891f1e5ea8b2aaeb9f8753e44dffa9b7eba0",
+      "skillPath": "skills/copilotkit-cli/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "inspector-docs": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "9a371aa042f89739f265be1aa0d9dac436505b7abaab92248b032a8b5934956a",
+      "skillPath": "skills/inspector-docs/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "inspector-workbench": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "5507a112238141b664290171da99ba9afdc130ef2c0672a76775c8e363b997d8",
+      "skillPath": "skills/inspector-workbench/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "intelligence-docs": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "210cb651735a113d8f8b192b86f3358d2fe1a0de297f22789edbaab4b6688f85",
+      "skillPath": "skills/intelligence-docs/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "intelligence-vocabulary": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "63a0da712bc0d9a1fa987188e6137b846c06bd5fbf0cb24825932b520e9397b7",
+      "skillPath": "skills/intelligence-vocabulary/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "mastra": {
+      "commit": "fc6cd396f9f9eddd4ff2005b63e783868e4c9677",
+      "computedHash": "2b7bd719ea1a76c2c84cbcef702024ed0475c57db932709ddbd6f6d0c8fccf4a",
+      "skillPath": "skills/mastra/SKILL.md",
+      "source": "mastra-ai/skills",
+      "sourceType": "github"
+    },
+    "mastra-factory": {
+      "commit": "fc6cd396f9f9eddd4ff2005b63e783868e4c9677",
+      "computedHash": "4e832e4915b2b37423821215e65cafa2032ec1a51551325f6a9ac421acc4e261",
+      "skillPath": "skills/mastra-factory/SKILL.md",
+      "source": "mastra-ai/skills",
+      "sourceType": "github"
+    },
+    "setup-slack-channel": {
+      "commit": "528c9fb7618cfca73eca108b0069eb77982bd819",
+      "computedHash": "caa044987fc31652735acf26d7206257e63469db5fefdf8ce534c2ee6e9bece1",
+      "skillPath": "skills/setup-slack-channel/SKILL.md",
+      "source": "CopilotKit/CopilotKit",
+      "sourceType": "github"
+    },
+    "supabase": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
+      "skillPath": "skills/supabase/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    },
+    "supabase-postgres-best-practices": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
+      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
