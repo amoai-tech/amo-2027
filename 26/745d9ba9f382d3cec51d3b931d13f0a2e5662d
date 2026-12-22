@@ -1,0 +1,198 @@
+.agents/skills/channels-setup/SKILL.md
+  h_d6ab5cbf015cfa 1-46
+.agents/skills/copilotkit-channels/SKILL.md
+  h_d6ab5cbf015cfa 1-312
+.agents/skills/copilotkit-channels/sources.md
+  h_d6ab5cbf015cfa 1-37
+.agents/skills/copilotkit-cli/SKILL.md
+  h_d6ab5cbf015cfa 1-166
+.agents/skills/copilotkit/SKILL.md
+  h_d6ab5cbf015cfa 1-115
+.agents/skills/inspector-docs/SKILL.md
+  h_d6ab5cbf015cfa 1-82
+.agents/skills/inspector-docs/references/pane-map.md
+  h_d6ab5cbf015cfa 1-36
+.agents/skills/inspector-workbench/SKILL.md
+  h_d6ab5cbf015cfa 1-113
+.agents/skills/intelligence-docs/SKILL.md
+  h_d6ab5cbf015cfa 1-105
+.agents/skills/intelligence-vocabulary/SKILL.md
+  h_d6ab5cbf015cfa 1-62
+.agents/skills/intelligence-vocabulary/references/words.md
+  h_d6ab5cbf015cfa 1-89
+.agents/skills/mastra-factory/SKILL.md
+  h_d6ab5cbf015cfa 1-47
+.agents/skills/mastra-factory/references/connection.md
+  h_d6ab5cbf015cfa 1-89
+.agents/skills/mastra-factory/references/factory-cli.md
+  h_d6ab5cbf015cfa 1-359
+.agents/skills/mastra-factory/references/session-inspection.md
+  h_d6ab5cbf015cfa 1-113
+.agents/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 1-190
+.agents/skills/mastra/references/common-errors.md
+  h_d6ab5cbf015cfa 1-557
+.agents/skills/mastra/references/core-concepts.md
+  h_d6ab5cbf015cfa 1-21
+.agents/skills/mastra/references/create-mastra.md
+  h_d6ab5cbf015cfa 1-233
+.agents/skills/mastra/references/embedded-docs.md
+  h_d6ab5cbf015cfa 1-103
+.agents/skills/mastra/references/feedback.md
+  h_d6ab5cbf015cfa 1-71
+.agents/skills/mastra/references/gateway.md
+  h_d6ab5cbf015cfa 1-66
+.agents/skills/mastra/references/mastra-api.md
+  h_d6ab5cbf015cfa 1-291
+.agents/skills/mastra/references/migration-guide.md
+  h_d6ab5cbf015cfa 1-185
+.agents/skills/mastra/references/model-selection.md
+  h_d6ab5cbf015cfa 1-41
+.agents/skills/mastra/references/platform.md
+  h_d6ab5cbf015cfa 1-164
+.agents/skills/mastra/references/remote-docs.md
+  h_d6ab5cbf015cfa 1-193
+.agents/skills/mastra/references/trace-query.md
+  h_d6ab5cbf015cfa 1-173
+.agents/skills/mastra/scripts/provider-registry.mjs
+  h_d6ab5cbf015cfa 1-297
+.agents/skills/mastra/scripts/provider-registry.test.mjs
+  h_d6ab5cbf015cfa 1-205
+.agents/skills/setup-slack-channel/SKILL.md
+  h_d6ab5cbf015cfa 1-401
+.agents/skills/setup-slack-channel/assets/slack-app-manifest.yaml
+  h_d6ab5cbf015cfa 1-103
+.agents/skills/setup-slack-channel/references/intelligence-channel.md
+  h_d6ab5cbf015cfa 1-151
+.agents/skills/setup-slack-channel/references/local-runtime.md
+  h_d6ab5cbf015cfa 1-174
+.agents/skills/setup-slack-channel/references/optional-e2e.md
+  h_d6ab5cbf015cfa 1-84
+.agents/skills/setup-slack-channel/references/secrets-and-credentials.md
+  h_d6ab5cbf015cfa 1-116
+.agents/skills/setup-slack-channel/references/slack-workspace-and-app.md
+  h_d6ab5cbf015cfa 1-142
+.agents/skills/setup-slack-channel/references/troubleshooting.md
+  h_d6ab5cbf015cfa 1-272
+.agents/skills/supabase-postgres-best-practices/CHANGELOG.md
+  h_d6ab5cbf015cfa 1-73
+.agents/skills/supabase-postgres-best-practices/SKILL.md
+  h_d6ab5cbf015cfa 1-64
+.agents/skills/supabase-postgres-best-practices/references/_contributing.md
+  h_d6ab5cbf015cfa 1-170
+.agents/skills/supabase-postgres-best-practices/references/_sections.md
+  h_d6ab5cbf015cfa 1-39
+.agents/skills/supabase-postgres-best-practices/references/_template.md
+  h_d6ab5cbf015cfa 1-34
+.agents/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md
+  h_d6ab5cbf015cfa 1-55
+.agents/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md
+  h_d6ab5cbf015cfa 1-49
+.agents/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md
+  h_d6ab5cbf015cfa 1-46
+.agents/skills/supabase-postgres-best-practices/references/conn-limits.md
+  h_d6ab5cbf015cfa 1-44
+.agents/skills/supabase-postgres-best-practices/references/conn-pooling.md
+  h_d6ab5cbf015cfa 1-41
+.agents/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md
+  h_d6ab5cbf015cfa 1-46
+.agents/skills/supabase-postgres-best-practices/references/data-batch-inserts.md
+  h_d6ab5cbf015cfa 1-54
+.agents/skills/supabase-postgres-best-practices/references/data-n-plus-one.md
+  h_d6ab5cbf015cfa 1-53
+.agents/skills/supabase-postgres-best-practices/references/data-pagination.md
+  h_d6ab5cbf015cfa 1-50
+.agents/skills/supabase-postgres-best-practices/references/data-upsert.md
+  h_d6ab5cbf015cfa 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-advisory.md
+  h_d6ab5cbf015cfa 1-56
+.agents/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md
+  h_d6ab5cbf015cfa 1-68
+.agents/skills/supabase-postgres-best-practices/references/lock-short-transactions.md
+  h_d6ab5cbf015cfa 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-skip-locked.md
+  h_d6ab5cbf015cfa 1-54
+.agents/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md
+  h_d6ab5cbf015cfa 1-45
+.agents/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md
+  h_d6ab5cbf015cfa 1-55
+.agents/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md
+  h_d6ab5cbf015cfa 1-55
+.agents/skills/supabase-postgres-best-practices/references/query-composite-indexes.md
+  h_d6ab5cbf015cfa 1-44
+.agents/skills/supabase-postgres-best-practices/references/query-covering-indexes.md
+  h_d6ab5cbf015cfa 1-40
+.agents/skills/supabase-postgres-best-practices/references/query-index-types.md
+  h_d6ab5cbf015cfa 1-48
+.agents/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+  h_d6ab5cbf015cfa 1-43
+.agents/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+  h_d6ab5cbf015cfa 1-45
+.agents/skills/supabase-postgres-best-practices/references/schema-constraints.md
+  h_d6ab5cbf015cfa 1-80
+.agents/skills/supabase-postgres-best-practices/references/schema-data-types.md
+  h_d6ab5cbf015cfa 1-46
+.agents/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md
+  h_d6ab5cbf015cfa 1-59
+.agents/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md
+  h_d6ab5cbf015cfa 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-partitioning.md
+  h_d6ab5cbf015cfa 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-primary-keys.md
+  h_d6ab5cbf015cfa 1-61
+.agents/skills/supabase-postgres-best-practices/references/security-privileges.md
+  h_d6ab5cbf015cfa 1-54
+.agents/skills/supabase-postgres-best-practices/references/security-rls-basics.md
+  h_d6ab5cbf015cfa 1-50
+.agents/skills/supabase-postgres-best-practices/references/security-rls-performance.md
+  h_d6ab5cbf015cfa 1-63
+.agents/skills/supabase/CHANGELOG.md
+  h_d6ab5cbf015cfa 1-97
+.agents/skills/supabase/SKILL.md
+  h_d6ab5cbf015cfa 1-155
+.agents/skills/supabase/assets/feedback-issue-template.md
+  h_d6ab5cbf015cfa 1-17
+.agents/skills/supabase/references/skill-feedback.md
+  h_d6ab5cbf015cfa 1-17
+.claude/skills/channels-setup
+  h_d6ab5cbf015cfa 1
+.claude/skills/copilotkit
+  h_d6ab5cbf015cfa 1
+.claude/skills/copilotkit-channels
+  h_d6ab5cbf015cfa 1
+.claude/skills/copilotkit-cli
+  h_d6ab5cbf015cfa 1
+.claude/skills/inspector-docs
+  h_d6ab5cbf015cfa 1
+.claude/skills/inspector-workbench
+  h_d6ab5cbf015cfa 1
+.claude/skills/intelligence-docs
+  h_d6ab5cbf015cfa 1
+.claude/skills/intelligence-vocabulary
+  h_d6ab5cbf015cfa 1
+.claude/skills/mastra
+  h_d6ab5cbf015cfa 1
+.claude/skills/mastra-factory
+  h_d6ab5cbf015cfa 1
+.claude/skills/setup-slack-channel
+  h_d6ab5cbf015cfa 1
+.claude/skills/supabase
+  h_d6ab5cbf015cfa 1
+.claude/skills/supabase-postgres-best-practices
+  h_d6ab5cbf015cfa 1
+AGENTS.md
+  h_d6ab5cbf015cfa 1-7
+skills-lock.json
+  h_d6ab5cbf015cfa 1-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26745d9ba9f382d3cec51d3b931d13f0a2e5662d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
