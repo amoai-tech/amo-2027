@@ -1,0 +1,40 @@
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 1-132
+.gitignore
+  h_d6ab5cbf015cfa 49-57
+.nvmrc
+  h_d6ab5cbf015cfa 1
+README.md
+  h_d6ab5cbf015cfa 7,100,121-126,128,130-133,135
+docs/development/parallel-worktrees.md
+  h_d6ab5cbf015cfa 1-32
+docs/security/audit-baseline.md
+  h_d6ab5cbf015cfa 1-16
+package.json
+  h_d6ab5cbf015cfa 11,15-19,74-76
+scripts/audit-delta.mjs
+  h_d6ab5cbf015cfa 1-51
+scripts/copilotkit-route-probe.mts
+  h_d6ab5cbf015cfa 1-27
+scripts/start-standalone.mjs
+  h_d6ab5cbf015cfa 1-40
+src/lib/managed-chat-guard.ts
+  h_d6ab5cbf015cfa 1-16
+tests/copilotkit-route.test.mts
+  h_d6ab5cbf015cfa 1-42
+tests/copilotkit-security.test.mts
+  h_d6ab5cbf015cfa 5-12,16
+vercel.json
+  h_d6ab5cbf015cfa 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "445151a367f049aeb71be8e290dac9fb0c80a019",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
