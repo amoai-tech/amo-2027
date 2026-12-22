@@ -1,0 +1,18 @@
+.agents/skills/supabase-postgres-best-practices/CHANGELOG.md
+  h_3704a4357ee52f 6,12,21,27,36,42,50,56,64,70
+.agents/skills/supabase/CHANGELOG.md
+  h_3704a4357ee52f 6,13,18,25,32,41,50,59,68,76,85,93
+AGENTS.md
+  h_3704a4357ee52f 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "198464c601ee8c1261a0e24ca82f18edf7a5b99f",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
