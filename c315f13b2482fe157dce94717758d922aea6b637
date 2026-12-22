@@ -1,0 +1,20 @@
+.nvmrc
+  h_d6ab5cbf015cfa 1
+docs/ai/model-compatibility.md
+  h_d6ab5cbf015cfa 1-10
+package.json
+  h_d6ab5cbf015cfa 68-70
+tests/mastra-compatibility.test.mts
+  h_d6ab5cbf015cfa 1-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c315f13b2482fe157dce94717758d922aea6b637",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}

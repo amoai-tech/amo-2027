@@ -1,0 +1,32 @@
+.env.example
+  h_3704a4357ee52f 21-34
+.gitignore
+  h_3704a4357ee52f 49-55
+docs/development/database.md
+  h_3704a4357ee52f 1-337
+package.json
+  h_3704a4357ee52f 14-17
+src/lib/supabase/database.types.ts
+  h_3704a4357ee52f 1-136
+supabase/.gitignore
+  h_3704a4357ee52f 1-8
+supabase/README.md
+  h_3704a4357ee52f 1-30
+supabase/config.jsonc
+  h_3704a4357ee52f 1-507
+supabase/migrations/20261222000001_private_writer_role_and_defaults.sql
+  h_3704a4357ee52f 1-132
+supabase/seed.sql
+  h_3704a4357ee52f 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a68e89e1759ad595526d6c2f69344617537a1605",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
