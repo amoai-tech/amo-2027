@@ -11,7 +11,10 @@
     "start": "next start",
     "channel": "tsx --tsconfig tsconfig.channel.json channel-host.mts",
     "typecheck:channel": "tsc -p tsconfig.channel.json --noEmit",
-    "dev:infra": "node scripts/copilotkit-dev-infra.mjs"
+    "dev:infra": "node scripts/copilotkit-dev-infra.mjs",
+    "db:reset": "supabase db reset",
+    "db:types": "supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts",
+    "test:db": "supabase test db"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.5",
