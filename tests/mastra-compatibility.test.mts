@@ -8,6 +8,8 @@ import { Agent } from "@mastra/core/agent";
 import { Memory } from "@mastra/memory";
 import { LibSQLStore } from "@mastra/libsql";
 import { MockLanguageModelV3 } from "ai/test";
+import { createMockModel } from "@mastra/core/test-utils/llm-mock";
+import { AgentState } from "../src/mastra/agents/index";
 import { z } from "zod";
 
 function pkg(name: string) {
@@ -86,6 +88,50 @@ test("Mastra memory persists thread working memory with Zod 4 schema", async () 
   const wm = await memory.getWorkingMemory({ threadId: "compat-thread", resourceId: "compat-user" });
   assert.match(wm ?? "", /Ana/);
   assert.match(wm ?? "", /direct/);
+});
+
+test("Mastra resource working memory works before the thread exists (production AgentState)", async () => {
+  const memory = new Memory({
+    storage: new LibSQLStore({ id: "amo-resource-memory", url: "file::memory:" }),
+    options: {
+      workingMemory: {
+        enabled: true,
+        scope: "resource",
+        schema: AgentState,
+      },
+    },
+  });
+  await memory.updateWorkingMemory({
+    threadId: "not-yet-created-thread",
+    resourceId: "resource-user",
+    workingMemory: JSON.stringify({ proverbs: ["Resource memory works before the thread"] }),
+  });
+  const wm = await memory.getWorkingMemory({
+    threadId: "not-yet-created-thread",
+    resourceId: "resource-user",
+  });
+  assert.match(wm ?? "", /Resource memory works before the thread/);
+});
+
+test("Mastra structured output works with a V2 mock model and Zod 4 (offline)", async () => {
+  const model = createMockModel({
+    version: "v2",
+    mockText: JSON.stringify({ name: "Ana", score: 7 }),
+  });
+  const agent = new Agent({
+    id: "amo-compat-agent-v2",
+    name: "AMO compatibility V2 agent",
+    instructions: "Return the requested JSON object.",
+    model: model as never,
+  });
+  const response = await agent.generate("hi", {
+    structuredOutput: {
+      schema: z.object({ name: z.string(), score: z.number() }),
+      jsonPromptInjection: true,
+    },
+  });
+  assert.equal((model as { specificationVersion?: string }).specificationVersion, "v2");
+  assert.deepEqual(response.object, { name: "Ana", score: 7 });
 });
 
 test("Mastra structured output works with a mock model and Zod 4 (offline)", async () => {
