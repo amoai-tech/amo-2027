@@ -26,69 +26,42 @@ import { createClient } from "@/lib/supabase/server";
  * with a "check your email" notice and the confirmation link targets
  * `/auth/confirm` (verifyOtp token_hash or PKCE code exchange).
  */
-export async function POST(request: NextRequest) {
-  if (!isSameOriginRequest(request)) {
-    return forbiddenResponse();
-  }
-
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return redirectToAuthError(request, "invalid_input", "/app");
-  }
-
-  const next = safeNextPath(form.get("next"));
-
-  if (!isSupabaseConfigured()) {
-    return redirectToAuthError(request, "not_configured", next);
-  }
-
+function readSignUpInput(form: FormData) {
   const emailRaw = readFormText(form, "email");
-  const email = emailRaw ? normalizeEmail(emailRaw) : null;
-  const password = readPassword(form, "password");
-  const confirmPassword = readPassword(form, "confirm_password");
+  return {
+    email: emailRaw ? normalizeEmail(emailRaw) : null,
+    password: readPassword(form, "password"),
+    confirmPassword: readPassword(form, "confirm_password"),
+  };
+}
 
-  if (!email || !isValidEmail(email) || !password) {
-    return redirectToAuthError(request, "invalid_input", next);
-  }
-  if (confirmPassword === null || confirmPassword !== password) {
-    return redirectToAuthError(request, "password_mismatch", next);
-  }
-  if (!isValidPassword(password)) {
-    return redirectToAuthError(request, "invalid_password", next);
-  }
+function signUpError(input: ReturnType<typeof readSignUpInput>): string | null {
+  if (!input.email || !isValidEmail(input.email) || !input.password) return "invalid_input";
+  if (input.confirmPassword === null || input.confirmPassword !== input.password) return "password_mismatch";
+  if (!isValidPassword(input.password)) return "invalid_password";
+  return null;
+}
 
+async function submitSignUp(request: NextRequest, next: string, email: string, password: string) {
+  const supabase = await createClient();
+  const emailRedirectTo = new URL(`/auth/confirm?next=${encodeURIComponent(next)}`, resolveSiteOrigin(request)).toString();
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo } });
+  if (error) return redirectToAuthError(request, error.status === 429 ? "rate_limited" : "signup_failed", next);
+  if (data.session) return redirectTo(request, next);
+  return redirectTo(request, `/auth?${new URLSearchParams({ notice: "check-email", next }).toString()}`);
+}
+
+export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) return forbiddenResponse();
+  let form: FormData;
+  try { form = await request.formData(); } catch { return redirectToAuthError(request, "invalid_input", "/app"); }
+  const next = safeNextPath(form.get("next"));
+  if (!isSupabaseConfigured()) return redirectToAuthError(request, "not_configured", next);
+  const input = readSignUpInput(form);
+  const invalid = signUpError(input);
+  if (invalid || !input.email || !input.password) return redirectToAuthError(request, invalid ?? "invalid_input", next);
   try {
-    const supabase = await createClient();
-    const siteOrigin = resolveSiteOrigin(request);
-    const emailRedirectTo = new URL(
-      `/auth/confirm?next=${encodeURIComponent(next)}`,
-      siteOrigin,
-    ).toString();
-
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo },
-    });
-
-    if (error) {
-      if (error.status === 429) {
-        return redirectToAuthError(request, "rate_limited", next);
-      }
-      return redirectToAuthError(request, "signup_failed", next);
-    }
-
-    if (data.session) {
-      return redirectTo(request, next);
-    }
-
-    const checkEmailParams = new URLSearchParams({
-      notice: "check-email",
-      next,
-    });
-    return redirectTo(request, `/auth?${checkEmailParams.toString()}`);
+    return await submitSignUp(request, next, input.email, input.password);
   } catch {
     return redirectToAuthError(request, "unknown", next);
   }

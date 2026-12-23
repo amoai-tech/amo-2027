@@ -5,7 +5,7 @@ import { updateSession } from "@/lib/supabase/proxy";
  * Next.js 16 Proxy (the `middleware.ts` replacement). Refreshes the Supabase
  * session and protects `/app` and `/wizard`. See `src/lib/supabase/proxy.ts`.
  */
-export async function proxy(request: NextRequest) {
+export function proxy(request: NextRequest) {
   return updateSession(request);
 }
 
