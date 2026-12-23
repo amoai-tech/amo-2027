@@ -21,6 +21,10 @@ export type AuthUser = {
  */
 export const RECOVERY_AMR_METHODS = ["otp", "recovery"] as const;
 
+/** Password-reset AMR must be recent; a long-lived session keeps its old AMR. */
+export const RECOVERY_AMR_MAX_AGE_SECONDS = 10 * 60;
+const AMR_CLOCK_SKEW_SECONDS = 60;
+
 function normalizePathname(pathname: string): string | null {
   if (typeof pathname !== "string" || !pathname.startsWith("/")) {
     return null;
@@ -102,7 +106,10 @@ export function userFromClaims(
  * reauthenticating. Missing, malformed or password-only `amr` claims fail
  * closed.
  */
-export function hasRecoveryOrOtpAmr(claims: unknown): boolean {
+export function hasRecoveryOrOtpAmr(
+  claims: unknown,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): boolean {
   if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
     return false;
   }
@@ -116,10 +123,20 @@ export function hasRecoveryOrOtpAmr(claims: unknown): boolean {
     if (typeof entry !== "object" || entry === null) {
       return false;
     }
-    const method = (entry as Record<string, unknown>).method;
+    const { method, timestamp } = entry as Record<string, unknown>;
+    if (
+      typeof method !== "string" ||
+      !(RECOVERY_AMR_METHODS as readonly string[]).includes(method)
+    ) {
+      return false;
+    }
+    const raw = typeof timestamp === "number" ? timestamp : Number(timestamp);
+    if (!Number.isFinite(raw)) return false;
+    // Supabase JWT amr timestamps are Unix seconds; tolerate milliseconds too.
+    const seconds = raw > 1e12 ? raw / 1000 : raw;
     return (
-      typeof method === "string" &&
-      (RECOVERY_AMR_METHODS as readonly string[]).includes(method)
+      seconds <= nowSeconds + AMR_CLOCK_SKEW_SECONDS &&
+      nowSeconds - seconds <= RECOVERY_AMR_MAX_AGE_SECONDS
     );
   });
 }

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   hasRecoveryOrOtpAmr,
+  RECOVERY_AMR_MAX_AGE_SECONDS,
   isProtectedPathname,
   RECOVERY_AMR_METHODS,
   userFromClaims,
@@ -123,37 +124,48 @@ test("isProtectedPathname does not match public or lookalike routes", () => {
   }
 });
 
-test("recovery/OTP amr is accepted for password changes", () => {
+const AMR_NOW = 1_800_000_000;
+const FRESH = AMR_NOW - 30;
+const STALE = AMR_NOW - RECOVERY_AMR_MAX_AGE_SECONDS - 1;
+
+test("recent recovery/OTP amr is accepted for password changes", () => {
   assert.deepEqual([...RECOVERY_AMR_METHODS], ["otp", "recovery"]);
   for (const amr of [
-    [{ method: "otp", timestamp: 1 }],
-    [{ method: "recovery", timestamp: 1 }],
+    [{ method: "otp", timestamp: FRESH }],
+    [{ method: "recovery", timestamp: FRESH }],
     [
-      { method: "password", timestamp: 1 },
-      { method: "otp", timestamp: 2 },
+      { method: "password", timestamp: STALE },
+      { method: "otp", timestamp: FRESH },
     ],
+    [{ method: "otp", timestamp: String(FRESH) }],
+    [{ method: "otp", timestamp: FRESH * 1000 }],
   ]) {
-    assert.equal(hasRecoveryOrOtpAmr({ amr }), true, JSON.stringify(amr));
+    assert.equal(hasRecoveryOrOtpAmr({ amr }, AMR_NOW), true, JSON.stringify(amr));
   }
 });
 
-test("password-only, missing and malformed amr claims fail closed", () => {
+test("stale, password-only, missing and malformed amr claims fail closed", () => {
   for (const claims of [
-    { amr: [{ method: "password", timestamp: 1 }] },
-    { amr: [{ method: "oauth", timestamp: 1 }] },
-    { amr: [{ method: "openid", timestamp: 1 }] },
+    { amr: [{ method: "password", timestamp: FRESH }] },
+    { amr: [{ method: "oauth", timestamp: FRESH }] },
+    { amr: [{ method: "openid", timestamp: FRESH }] },
+    { amr: [{ method: "otp", timestamp: STALE }] },
+    { amr: [{ method: "recovery", timestamp: STALE }] },
+    { amr: [{ method: "otp", timestamp: AMR_NOW + 120 }] },
+    { amr: [{ method: "otp", timestamp: "not-a-number" }] },
     { amr: [] },
     { amr: [null] },
-    { amr: [{ method: 42 }] },
+    { amr: [{ method: 42, timestamp: FRESH }] },
+    { amr: [{ method: "otp" }] },
     { amr: "otp" },
     {},
     { amr: undefined },
-    { amr: [{ timestamp: 1 }] },
+    { amr: [{ timestamp: FRESH }] },
     null,
     undefined,
     "otp",
     ["otp"],
   ]) {
-    assert.equal(hasRecoveryOrOtpAmr(claims), false, JSON.stringify(claims));
+    assert.equal(hasRecoveryOrOtpAmr(claims, AMR_NOW), false, JSON.stringify(claims));
   }
 });
