@@ -13,7 +13,7 @@
     "typecheck:channel": "tsc -p tsconfig.channel.json --noEmit",
     "dev:infra": "node scripts/copilotkit-dev-infra.mjs",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts",
+    "db:types": "bash scripts/generate-db-types.sh",
     "test": "tsx --test tests/*.test.mts",
     "start:standalone": "node scripts/start-standalone.mjs",
     "typecheck": "tsc --noEmit",

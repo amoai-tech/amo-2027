@@ -182,11 +182,10 @@ supabase db reset
 # confirm applied local migrations (Local vs Local DB columns align)
 supabase migration list
 
-# regenerate types from the local public schema
-supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts
-# or: npm run db:types
+# regenerate types atomically (temp file + mv; never truncates on failure)
+npm run db:types           # scripts/generate-db-types.sh
 
-# pgTAP tests (currently NOTESTS until AMO-39/42 add supabase/tests/*.sql)
+# pgTAP baseline security tests (14 assertions)
 supabase test db           # or: npm run test:db
 
 # stop local containers (rollback of local stack)
@@ -198,8 +197,10 @@ Notes:
 - `db reset` runs `supabase/migrations/*.sql` in filename order and then
   `supabase/seed.sql`. It is **local-only**; never pass `--remote`.
 - `supabase gen types` defaults to the local stack. Do not add `--remote` here.
-- `supabase test db` requires files under `supabase/tests/`; with none present
-  it exits 1 with `Result: NOTESTS` (expected at AMO-37; tests are AMO-39/42).
+- `supabase test db` runs `supabase/tests/baseline_security_test.sql` (14
+  assertions) and should exit 0 with `Result: PASS`; a `NOTESTS` or failure is
+  now a regression, not the expected state. `db:types` writes to a temp file
+  and only replaces `src/lib/supabase/database.types.ts` on success.
 - If Docker is unavailable, preserve the exact error, keep the committed
   baseline files, and replay on a machine with Docker:
   `supabase start && supabase db reset && supabase db reset && supabase migration list`.
@@ -212,6 +213,14 @@ Notes:
 | --- | --- | --- |
 | A | `a0000000-0000-4000-8000-000000000001` | `seed-user-a@example.invalid` |
 | B | `b0000000-0000-4000-8000-000000000002` | `seed-user-b@example.invalid` |
+
+Their GoTrue varchar token columns (`confirmation_token`, `recovery_token`,
+`email_change`, `email_change_token_new`, `email_change_token_current`,
+`phone_change`, `phone_change_token`, `reauthentication_token`) are explicitly
+set to `''`, not NULL, so local GoTrue admin/Studio scans (`listUsers`, email
+lookups) do not fail with `converting NULL to string is unsupported`. This was
+verified against the local stack: `GET /auth/v1/admin/users` with the local
+service-role key returned HTTP 200 and both seed users.
 
 - Synthetic only: reserved `.invalid` TLD, no real PII, no credentials.
 - **Not login-capable**: `encrypted_password` is NULL and there is no
@@ -269,15 +278,20 @@ Open decisions (from plan §4.5) that affect later tasks, not resolved here:
   `engines`/`.nvmrc`) when AMO-38 adds the SDKs.
 - Auth account creation policy: provisioned accounts vs self-signup/social/SMTP.
 - Preview/production auto-deploy and hosted DB target/backup ownership.
-- pgTAP/CI wiring (`test:db` currently has no test files; CI job is AMO-32/42).
+- pgTAP/CI wiring: baseline tests are local (`npm run test:db`); CI does not yet
+  start the Supabase stack (AMO-42/32). 
+- The base was reconciled with merged `main` (`c7b2eb4`); `.nvmrc` pins Node
+  24.22.3 and `package.json` engines allow `>=22.13.0`.
 
 ## 8. Replay evidence (2026-12-22, America/Bogota)
 
-Environment: `/home/sk/amo-wt/amo-2027-supabase`, branch
+Environment: `/home/sk/amo-wt/primary-supabase`, branch
 `feat/amo-2027-supabase` (base `main` `a72a68e`), Supabase CLI **3.7.0**,
 Docker 29.10.2, Postgres image `public.ecr.aws/supabase/postgres:17.12.0.009`.
-The unrelated `san1894-db-rehearsal` container was not touched; no remote
-project was contacted/linked/pushed/reset.
+The branch was later reconciled with merged `main` `c7b2eb4` (PR #4); the
+unrelated `san1894-db-rehearsal` container was not touched; no remote project
+was contacted/linked/pushed/reset. Replay below was re-run after the review
+fixes (2026-12-22 23:30Z).
 
 | Command | Result |
 | --- | --- |
@@ -288,7 +302,7 @@ project was contacted/linked/pushed/reset.
 | `supabase db reset` (2nd) | exit 0: same migration + seed replay from an empty DB; role persisted and migration re-applied idempotently |
 | `supabase migration list` | Local `20261222000001` = Local DB `20261222000001` (time `2026-12-22 00:00:01`) |
 | `supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts` | exit 0; generated empty-public-schema types (`Tables: [_ in never]: never`) |
-| `supabase test db` | exit 1 `Result: NOTESTS` (no `supabase/tests/*.sql` yet; expected before AMO-39/42) |
+| `supabase test db` | exit 0; `baseline_security_test.sql` **14/14 PASS** |
 
 Post-reset SQL verification (as `postgres`; after both resets):
 
@@ -301,6 +315,9 @@ Post-reset SQL verification (as `postgres`; after both resets):
 - `pg_default_acl` for `postgres`: in `public` only `postgres` remains for
   tables/functions; global function default only `postgres`; no entries granting
   to `anon`/`authenticated`/`service_role`/`PUBLIC` in `public`/`private`.
+  pgTAP creates a `public` function, `private` function and `private` table in
+  a rolled-back transaction and verifies `anon`/`authenticated` have no EXECUTE
+  or SELECT on them.
 - `supabase_migrations.schema_migrations`: one row,
   `20261222000001 | private_writer_role_and_defaults`.
 - Seed: 2 rows in `auth.users` with the expected A/B UUIDs and `.invalid` emails
@@ -326,8 +343,12 @@ with `supabase stop` when finished. No remote connection/link was created.
   54320 (shadow). Check `ss -ltn`/`docker ps`; the app dev server on port 3000
   is unrelated. Do not stop or modify unrelated containers (e.g.
   `san1894-db-rehearsal`).
-- **`supabase test db` reports `NOTESTS`**: no pgTAP files exist yet under
-  `supabase/tests/`; AMO-39/42 add them.
+- **`supabase test db` reports `NOTESTS`**: the baseline test file is missing or
+  not mounted; restore `supabase/tests/baseline_security_test.sql`. A passing
+  run should be 14/14.
+- **Seed token NULLs**: GoTrue admin API requires the varchar token columns to
+  be `''`; `supabase/seed.sql` sets them explicitly and pgTAP asserts none are
+  NULL. If older seed data exists, run `supabase db reset` locally.
 - **Secrets in output**: `supabase status`, `supabase start` and `.env` may show
   local demo keys/DB password; redact before pasting into reports. Local demo
   keys are not production credentials, but never reuse them.
