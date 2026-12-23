@@ -1,0 +1,18 @@
+docs/ai/strategy-agent.md
+  h_3704a4357ee52f 18,161,187,192,249-250,255-256
+src/mastra/strategy/state.ts
+  h_3704a4357ee52f 95-96,98,106,115-116,121,123,126,138
+tests/strategy-agent-plan.test.mts
+  h_3704a4357ee52f 172,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1670f9cf91db7b83cc28eb92d4706766eeb58c7d",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
