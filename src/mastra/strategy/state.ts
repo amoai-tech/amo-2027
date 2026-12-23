@@ -95,7 +95,7 @@ export interface StrategyWorkspaceStore {
    * means nothing is saved yet. Always Promise-based so a Supabase-backed store
    * can implement the same interface as the in-memory one.
    */
-  get: (...args: [string]) => Promise<StrategyWorkspaceState | undefined>;
+  get: (userId: string) => Promise<StrategyWorkspaceState | undefined>;
   /**
    * Compare-and-set replace of the user's workspace (arguments: verified user
    * id, next state, expected revision = the revision the writer read). A store
@@ -103,7 +103,7 @@ export interface StrategyWorkspaceStore {
    * revision differs from `expectedRevision`; a durable store should do this
    * atomically (for example `UPDATE ... WHERE revision = expectedRevision`).
    */
-  set: (...args: [string, StrategyWorkspaceState, number]) => Promise<void>;
+  set: (userId: string, next: StrategyWorkspaceState, expectedRevision: number) => Promise<void>;
 }
 
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
