@@ -6,3 +6,14 @@
 exclude_paths:
   - "scripts/audit-delta.mjs"
   - "scripts/verify-auth-local.mts"
+
+# Wizard/dashboard UI uses typed callback props where parameter names are
+# documentation only; Codacy's ESLint no-unused-vars flags those as unused.
+# Keep all security/Lizard analyzers enabled; scope only ESLint for these files.
+engines:
+  eslint-8:
+    exclude_paths:
+      - "src/components/amo-wizard/**"
+      - "src/components/amo-dashboard/**"
+      - "tests/amo-dashboard.test.mts"
+      - "tests/amo-wizard-state.test.mts"
