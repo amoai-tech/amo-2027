@@ -1,10 +1,10 @@
-# Database — local Supabase baseline (AMO-37) and core schema/RLS (AMO-39)
+# Database — local Supabase baseline (AMO-37), core schema/RLS (AMO-39) and wizard RPCs (AMO-40/41)
 
-Status: **local baseline implemented and replayed; AMO-39 core schema, RLS and
-grants implemented and verified on the local stack** (see
-[`data-model.md`](./data-model.md)). This document covers the disposable local
-Supabase stack only. Hosted/preview provisioning is **not** approved or
-performed by AMO-37/39.
+Status: **local baseline, AMO-39 schema/RLS and AMO-40/41 draft/approval RPCs
+implemented and verified on the local stack** (see
+[`data-model.md`](./data-model.md) §1–8 for AMO-39 and §9 for AMO-40/41). This
+document covers the disposable local Supabase stack only. Hosted/preview
+provisioning is **not** approved or performed by AMO-37/39/40/41.
 
 ## 1. Scope and non-goals
 
@@ -27,13 +27,20 @@ terminal-session guard triggers, RLS, grants and `private.current_owner_id()`),
 six pgTAP test files
 and the regenerated `src/lib/supabase/database.types.ts`.
 
+AMO-40/41 (implemented — see [`data-model.md`](./data-model.md) §9) adds
+`supabase/migrations/20261223000003_wizard_rpcs.sql`: four `private` SECURITY
+DEFINER helpers owned by `amo_app_writer` (`start_wizard`, `save_wizard_step`,
+`prepare_review`, `approve_wizard`) with four internal invoker helpers and four
+thin `public` SECURITY INVOKER wrappers, EXECUTE grants/revokes and the
+ownership transfer. No AMO-39 table, policy, trigger or privilege is changed.
+
 Owned by later tasks (do **not** duplicate here):
 
 | Task | Owns |
 | --- | --- |
 | AMO-38 | `@supabase/ssr` / `@supabase/supabase-js` pins, `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts`, auth routes and login-capable test users |
 | AMO-39 | **Delivered** as `20261223000002_core_schema_and_rls.sql` (plan §7.13 listed `20261222000002`): five core tables, composite FKs, indexes, triggers, RLS, grants, writer policies, pgTAP tests, regenerated types — see [`data-model.md`](./data-model.md) |
-| AMO-40/41 | migrations 0003/0004: `private` SECURITY DEFINER helpers, `ALTER FUNCTION ... OWNER TO amo_app_writer`, public SECURITY INVOKER wrappers, `start_wizard` / `save_wizard_step` / `prepare_review` / `approve_wizard` |
+| AMO-40/41 | **Delivered** in `20261223000003_wizard_rpcs.sql` (the plan's 0003/0004 are folded into one additive migration): `start_wizard` / `save_wizard_step` / `prepare_review` / `approve_wizard`, private SECURITY DEFINER helpers owned by `amo_app_writer`, public SECURITY INVOKER wrappers — see [`data-model.md`](./data-model.md) §9 |
 | AMO-42 | full isolation/recovery certification and `supabase/tests/**` coverage |
 | AMO-77 | deterministic demo fixtures beyond the placeholder seed users |
 
@@ -60,11 +67,13 @@ Owned by later tasks (do **not** duplicate here):
 | `supabase/config.jsonc` | Local project config (CLI 3.7.0 generates JSONC, not TOML) |
 | `supabase/migrations/20261222000001_private_writer_role_and_defaults.sql` | Role, `private` schema, revokes, default privileges (no tables) |
 | `supabase/migrations/20261223000002_core_schema_and_rls.sql` | AMO-39 five tables, constraints, indexes, triggers, RLS, grants, `private.current_owner_id()` |
+| `supabase/migrations/20261223000003_wizard_rpcs.sql` | AMO-40/41 four `private` SECURITY DEFINER RPC helpers + internal helpers owned by `amo_app_writer`, four `public` SECURITY INVOKER wrappers, grants, ownership transfer |
 | `supabase/seed.sql` | Local-only synthetic placeholder `auth.users` A/B; no credentials |
 | `supabase/.gitignore` | Generated; ignores `.temp/`, `.branches/`, local env files |
 | `supabase/README.md` | Local directory orientation |
 | `src/lib/supabase/database.types.ts` | Generated types (public schema only); regenerate after migrations |
-| `supabase/tests/*_test.sql` | Baseline (14) + six AMO-39 pgTAP files (237) = 251 assertions |
+| `supabase/tests/*_test.sql` | Baseline (14) + six AMO-39 pgTAP files (237) + `rpc_wizard_test.sql` (113) + `rpc_approval_test.sql` (81) = 9 files / 445 assertions |
+| `scripts/test-approval-concurrency.mjs` | AMO-41 two-connection concurrency/idempotency/rollback harness (local-only, self-cleaning; `npm run test:approval-concurrency`) |
 | `docs/development/database.md` | This runbook |
 | `docs/development/data-model.md` | AMO-39 tables/constraints/RLS/grants, writer handoff, EXPLAIN/API/test evidence |
 | `package.json` scripts | `db:reset`, `db:types`, `test:db` |
@@ -168,16 +177,18 @@ For future objects created by `postgres` (the migration runner):
   (no approved → draft re-open) while `SELECT ... FOR UPDATE` still works for
   AMO-41 retry; plain `(owner_id)` indexes exist on all child/session tables
   for owner-wide reads.
-- **AMO-40/41:** `private` helpers with `SET search_path = ''`, fully qualified
-  names, `ALTER FUNCTION ... OWNER TO amo_app_writer`, `REVOKE ALL ON FUNCTION
-  ... FROM PUBLIC, anon, authenticated, service_role`, then `GRANT EXECUTE` to
-  `authenticated` only for the wrapper chain. **Derive the owner with
-  `private.current_owner_id()` (not `auth.uid()`) inside helpers:** the postgres
-  runner cannot grant `USAGE` on the `supabase_admin`-owned `auth` schema, so
-  `auth.uid()` fails as `amo_app_writer` (`permission denied for schema auth`).
-  `private.current_owner_id()` is a SECURITY INVOKER claim reader (same JWT
-  GUCs as `auth.uid()`) executable only by the writer. Verify `private.*` is
-  unreachable via the Data API.
+- **AMO-40/41 — done** (see [`data-model.md`](./data-model.md) §9): `private`
+  helpers with `SET search_path = ''`, fully qualified names, ownership
+  transferred to `amo_app_writer`, `REVOKE ALL ON FUNCTION ... FROM PUBLIC,
+  anon, authenticated, service_role`. `authenticated` gets EXECUTE on the four
+  `public` wrappers plus the four `private` RPC helpers (so the invoker wrapper
+  can call the definer helper); the internal helpers are writer-only. Owner is
+  derived with `private.current_owner_id()` (never `auth.uid()`, which fails as
+  `amo_app_writer`), never from a client field. `private.*` stays unreachable
+  via the Data API. See §9.1 for the **ownership-transfer finding**: the
+  `postgres` runner cannot `ALTER FUNCTION ... OWNER TO amo_app_writer` without
+  a temporary SET membership and CREATE on `private`; migration 0003 performs
+  the transfer inside its transaction and restores the baseline ACL/membership.
 - Regenerate types with `npm run db:types` after schema changes and commit the
   diff.
 - Add pgTAP tests under `supabase/tests/` (AMO-39/42); see
@@ -208,8 +219,14 @@ supabase migration list
 # regenerate types atomically (temp file + mv; never truncates on failure)
 npm run db:types           # scripts/generate-db-types.sh
 
-# pgTAP tests: baseline (14) + AMO-39 (237) = 251 assertions
+# pgTAP tests: 9 files, 445 assertions (baseline 14 + AMO-39 237 + AMO-40/41 194)
 supabase test db           # or: npm run test:db
+
+# AMO-41 two-connection approval concurrency/rollback harness (local only)
+npm run test:approval-concurrency
+
+# regenerate types after a migration change (public wrappers appear under Functions)
+npm run db:types
 
 # stop local containers (rollback of local stack)
 supabase stop
@@ -220,14 +237,21 @@ Notes:
 - `db reset` runs `supabase/migrations/*.sql` in filename order and then
   `supabase/seed.sql`. It is **local-only**; never pass `--remote`.
 - `supabase gen types` defaults to the local stack. Do not add `--remote` here.
-- `supabase test db` runs all files in `supabase/tests/`: baseline (14) plus six
-  AMO-39 files (237) = **7 files / 251 assertions**; it should exit 0 with
-  `Result: PASS`. A `NOTESTS` or failure is now a regression, not the expected
-  state. AMO-39 tests impersonate `authenticated`/`anon`/`amo_app_writer` with
+- `supabase test db` runs all files in `supabase/tests/`: baseline (14) + six
+  AMO-39 files (237) + `rpc_wizard_test.sql` (113) + `rpc_approval_test.sql`
+  (81) = **9 files / 445 assertions**; it should exit 0 with `Result: PASS`. A
+  `NOTESTS` or failure is now a regression, not the expected state. The two
+  catalog assertions in `schema_test.sql` that listed the exact `private`
+  functions / "no SECURITY DEFINER yet" were updated for AMO-40/41 (the file
+  still has 50 assertions; the other 249 assertions are untouched). AMO-39/40/
+  41 tests impersonate `authenticated`/`anon`/`amo_app_writer` with
   `SET LOCAL ROLE` + `SET LOCAL request.jwt.claims`; writer tests grant the
   role membership and `extensions` USAGE transaction-locally (rolled back).
-  `db:types` writes to a temp file and only replaces
-  `src/lib/supabase/database.types.ts` on success.
+  `rpc_wizard_test.sql` deliberately does not take a writer membership, so it
+  can assert the post-migration `pg_auth_members` state. `db:types` writes to a
+  temp file and only replaces `src/lib/supabase/database.types.ts` on success;
+  the public RPC wrappers are generated under `Functions` (no private
+  functions are exposed).
 - If Docker is unavailable, preserve the exact error, keep the committed
   baseline files, and replay on a machine with Docker:
   `supabase start && supabase db reset && supabase db reset && supabase migration list`.
@@ -399,6 +423,31 @@ Post-reset SQL/API verification (all local):
   for owner-wide approved-session and task-count reads (Bitmap Index Scan);
   small-volume owner-wide queries seq-scan by design.
 
+### 8.2 AMO-40/41 wizard RPC replay evidence (2026-12-23, America/Bogota)
+
+Environment: `/home/sk/amo-wt/primary-rpcs`, branch `feat/amo-2027-rpcs` based
+on merged `main` `74b00af` (PR #9 auth + PR #10 RLS); Supabase CLI 3.7.0; local
+stack only (no remote link/push/reset; legacy `ebciz…` untouched). Design, RPC
+semantics, error codes and the `WizardGateway` handoff: [`data-model.md`](./data-model.md) §9.
+
+| Command | Result |
+| --- | --- |
+| `supabase db reset` (twice) | exit 0 both times; applied `20261222000001` → `20261223000002` → `20261223000003`, seeded A/B; replay re-applies the ownership transfer idempotently |
+| `supabase test db` | **PASS** — 9 files, **445 assertions** (baseline 251 with the 2 AMO-40/41 catalog updates + 113 wizard RPC + 81 approval RPC) |
+| `node scripts/test-approval-concurrency.mjs` | **PASS** — 18 checks: two simultaneous approvals → identical project/one row set; retry; stale retry AMO03; approved-row guard; injected task-insert failure → zero partial rows; retry after rollback; B denied AMO02 |
+| `npm run db:types` | exit 0; `Functions` exposes `approve_wizard`, `prepare_review`, `save_wizard_step`, `start_wizard` with `p_*` args + `Json` returns; no private function exposed |
+| `npm test` / `npx tsc --noEmit` / `npm run build` | **PASS** (existing offline suite + typecheck + production build; see report) |
+| Contract check (throwaway, not committed) | RPC results with the AMO-74 fixtures parse as `wizardDraftSchema` (start, save 1–4, prepare, final) and `approvedProjectSnapshotSchema` (approve, retry) |
+
+Post-reset catalog state (asserted by `rpc_wizard_test.sql`): 4 private
+SECURITY DEFINER helpers + 4 private invoker internals owned by
+`amo_app_writer`; 4 public invoker wrappers owned by `postgres`; `authenticated`
+EXECUTE only on wrappers + 4 private RPC helpers; no PUBLIC/anon/service_role
+EXECUTE; `private` schema ACL back to baseline (writer USAGE, no CREATE);
+`pg_auth_members (postgres, amo_app_writer)` only the pre-existing ADMIN row
+(`set_option = false`); no new table/policy/trigger (20 policies, 7 triggers;
+writer still has no DELETE). Confirmed with `psql` after reset.
+
 ## 9. Troubleshooting / known quirks
 
 - **`ALTER ROLE ... NOSUPERUSER` fails with 42501** during `supabase start`/`db
@@ -441,6 +490,29 @@ Post-reset SQL/API verification (all local):
 - **Seed token NULLs**: GoTrue admin API requires the varchar token columns to
   be `''`; `supabase/seed.sql` sets them explicitly and pgTAP asserts none are
   NULL. If older seed data exists, run `supabase db reset` locally.
+- **`ALTER FUNCTION ... OWNER TO amo_app_writer` fails during migration**:
+  expected if done naively — `postgres` has ADMIN on the writer role but no SET
+  option ("must be able to SET ROLE \"amo_app_writer\"") and the new owner needs
+  CREATE on `private` ("permission denied for schema private"). Migration
+  `20261223000003` wraps the transfer with a transaction-local
+  `grant create on schema private to amo_app_writer` + `grant amo_app_writer to
+  postgres`, transfers ownership of the eight helpers, then revokes both again.
+  Do not leave the CREATE grant or the SET membership in place; a future
+  migration that alters these functions must repeat the dance.
+- **RPC errors (`AMO01`–`AMO11`)**: these are the AMO-40/41 SQLSTATEs surfaced by
+  PostgREST in `error.code` (`AMO03` = stale revision, `AMO08` = already
+  approved, `AMO07`/`AMO09`/`AMO10` = not ready, `AMO11` = review mismatch,
+  `AMO02` = not found/not owned, `AMO01` = no/invalid owner claim, `AMO05` =
+  invalid arguments). Mapping to `AmoWizardErrorCode` is in
+  [`data-model.md`](./data-model.md) §9.4; do not translate them into 500s.
+- **`prepare_review` returned revision**: it bumps revision once when freezing
+  (draft → review); approve with the revision returned by `prepare_review`
+  (`reviewedRevision = revision`). Re-calling `prepare_review` at the returned
+  revision is idempotent; the pre-freeze revision is stale (`AMO03`).
+- **`approved wizard session is immutable` during approval**: approval must
+  not UPDATE an already-approved row. `approve_wizard` marks the session
+  approved once (review → approved) only after project/phase/task inserts, and
+  its idempotent-retry branch performs no UPDATE at all.
 - **Secrets in output**: `supabase status`, `supabase start` and `.env` may show
   local demo keys/DB password; redact before pasting into reports. Local demo
   keys are not production credentials, but never reuse them.
