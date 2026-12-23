@@ -1,0 +1,14 @@
+src/mastra/strategy/state.ts
+  h_3704a4357ee52f 98,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b895ae212b392e3af3292fb0b76390a186b2ecc9",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
