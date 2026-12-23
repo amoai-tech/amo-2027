@@ -1,0 +1,57 @@
+src/components/amo-dashboard/dashboard-roadmap.tsx
+  s_0a6a2d89cf12bd::t_1e3beed8a03d0f 1-211
+src/components/amo-wizard/steps/launch-step.tsx
+  s_0a6a2d89cf12bd::t_975c56a4252e36 1-120
+src/components/amo-wizard/steps/roadmap-phases.tsx
+  s_0a6a2d89cf12bd::t_578e8d4d025c43 1-66
+src/components/amo-wizard/steps/strategy-preview.tsx
+  s_0a6a2d89cf12bd::t_b01945d2788c00 1-216
+src/components/amo-wizard/steps/strategy-step.tsx
+  s_0a6a2d89cf12bd::t_7fcf5851ea6f79 1-117
+src/components/amo-wizard/use-wizard-actions.ts
+  s_0a6a2d89cf12bd::t_9cde238f28a4d7 1-255
+src/components/amo-wizard/use-wizard-feedback.ts
+  s_0a6a2d89cf12bd::t_3e8aea3c885525 1-29
+src/components/amo-wizard/use-wizard-heading-focus.ts
+  s_0a6a2d89cf12bd::t_8aa6d33b3e3560 1-30
+src/components/amo-wizard/use-wizard-load.ts
+  s_0a6a2d89cf12bd::t_d57478dd2c5ad1 1-76
+src/components/amo-wizard/wizard-state-screens.tsx
+  s_0a6a2d89cf12bd::t_3e3fe8ea702a4e 1-53
+src/components/amo-wizard/wizard-step-body.tsx
+  s_0a6a2d89cf12bd::t_6b964194aae8d7 1-148
+src/components/amo-wizard/wizard-workspace.tsx
+  s_0a6a2d89cf12bd::t_2d641a151100b5 1-101
+src/lib/amo-dashboard/view.ts
+  s_0a6a2d89cf12bd::t_138f25a28c7e2e 23-28,30-34,36-41,43-47,173-201,203-205,207-214,216-217,219-223,231,233-234,241,243-259,261-268,273,289-293,295
+src/lib/amo-wizard/diagnostics-forms.ts
+  s_0a6a2d89cf12bd::t_ed6d3669aea39e 1-380
+src/lib/amo-wizard/forms.ts
+  s_0a6a2d89cf12bd::t_36b2cd9a95db9e 2-4,11-25,69-119,122,139-146,149-150,153-166,169-176,178-183,187-189,192-199,204,206-210,212,214-223,227-236,239-240,243
+src/lib/amo-wizard/gateway.ts
+  s_0a6a2d89cf12bd::t_1ea8a9b6196f98 37,43,89-91,104-145,147-149,151-162,164-165,173,175,177,179,181-183,185-186,189-190,192-203,206,208,210,212,214,216-222,224-232,234,246-247,249,251-262,264,266-267,269,272,274,276-277,281-336,338-361
+src/lib/amo-wizard/recommendations.ts
+  s_0a6a2d89cf12bd::t_1b92a202e5eb8f 126-150,158,161-163,166,168-170,188,190,193-195,197
+src/lib/amo-wizard/state.ts
+  s_0a6a2d89cf12bd::t_0b3e676bc64398 133-145,150-151,207-264,288,294-296,299-301,315-335,352
+src/lib/amo-wizard/storage.ts
+  s_0a6a2d89cf12bd::t_6fb27ee3c1292f 107-111,116,119,123-125,128,133-146
+src/lib/amo-wizard/strategy.ts
+  s_0a6a2d89cf12bd::t_b2235213831790 51,57-63,73,77,79-80,101-102,104-105,110,112-116,119,132,134-139,141-144,147,152-195,198,200-208,210,212-213,243,245-246,259-298,304-305,322-323,332,334-335,337-343,349-351,354,356-358,362-376,380-386,391
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cbd9c1553e436d3cf0a955442c4d73bb6d0baefa",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
