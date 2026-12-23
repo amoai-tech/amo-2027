@@ -167,8 +167,8 @@ SELECT ok(
 SELECT is(
   (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'i'),
-  17,
-  'public has exactly the planned index set (5 PK + 7 unique + 5 query indexes)'
+  19,
+  'public has exactly the planned index set (5 PK + 7 unique + 7 query indexes)'
 );
 
 SELECT ok(
@@ -191,9 +191,11 @@ SELECT ok(
 
 SELECT is(
   to_regclass('public.wizard_answers_owner_idx') IS NOT NULL
-    AND to_regclass('public.roadmap_phases_owner_idx') IS NOT NULL,
+    AND to_regclass('public.roadmap_phases_owner_idx') IS NOT NULL
+    AND to_regclass('public.wizard_sessions_owner_idx') IS NOT NULL
+    AND to_regclass('public.project_tasks_owner_idx') IS NOT NULL,
   true,
-  'owner-leading indexes exist for answers and phases'
+  'plain owner-leading indexes exist on sessions, answers, phases and tasks'
 );
 
 -- ---------------------------------------------------------------------------
@@ -205,8 +207,9 @@ SELECT is(
      JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND NOT t.tgisinternal),
   ARRAY['project_tasks_completed_at_trg', 'project_tasks_updated_at_trg', 'projects_updated_at_trg',
-        'roadmap_phases_updated_at_trg', 'wizard_answers_updated_at_trg', 'wizard_sessions_updated_at_trg']::text[],
-  'only updated_at triggers (all five tables) and the completed_at trigger (tasks) exist'
+        'roadmap_phases_updated_at_trg', 'wizard_answers_updated_at_trg',
+        'wizard_sessions_guard_immutable_trg', 'wizard_sessions_updated_at_trg']::text[],
+  'only updated_at triggers (all five tables), the completed_at trigger (tasks) and the terminal-session guard exist'
 );
 
 SELECT is(
@@ -216,15 +219,15 @@ SELECT is(
       AND (position('revision' in lower(pg_get_functiondef(p.oid))) > 0
            OR position('wizard_sessions' in lower(pg_get_functiondef(p.oid))) > 0)),
   0,
-  'trigger functions never bump revision or touch session rows'
+  'trigger and guard functions never bump revision or query table rows'
 );
 
 SELECT is(
   (SELECT array_agg(p.proname::text ORDER BY p.proname)
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'private'),
-  ARRAY['current_owner_id', 'set_task_completed_at', 'set_updated_at']::text[],
-  'private holds only the two trigger functions and the writer claim reader'
+  ARRAY['current_owner_id', 'guard_wizard_session_immutable', 'set_task_completed_at', 'set_updated_at']::text[],
+  'private holds only the trigger/guard functions and the writer claim reader'
 );
 
 SELECT is(
@@ -245,13 +248,13 @@ SELECT ok(
 SELECT is(
   (SELECT count(*)::int
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'private' AND p.proname IN ('set_updated_at', 'set_task_completed_at')
+    WHERE n.nspname = 'private' AND p.proname IN ('set_updated_at', 'set_task_completed_at', 'guard_wizard_session_immutable')
       AND (has_function_privilege('anon', p.oid, 'EXECUTE')
            OR has_function_privilege('authenticated', p.oid, 'EXECUTE')
            OR has_function_privilege('service_role', p.oid, 'EXECUTE')
            OR has_function_privilege('amo_app_writer', p.oid, 'EXECUTE'))),
   0,
-  'trigger functions are not executable by anon, authenticated, service_role or the writer'
+  'trigger and guard functions are not executable by anon, authenticated, service_role or the writer'
 );
 
 SELECT ok(

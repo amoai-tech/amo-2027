@@ -1,9 +1,10 @@
 -- AMO-39 — wizard_sessions: owner-only reads, no client DML, writer RPC
--- policies, FOR UPDATE retry semantics, owner reassignment, state CHECKs and
--- the updated_at trigger (no revision bump). Runs as postgres; all fixtures
--- and role grants are transaction-local and rolled back.
+-- policies, FOR UPDATE retry semantics, terminal-state immutability guard,
+-- owner reassignment, state CHECKs and the updated_at trigger (no revision
+-- bump). Runs as postgres; all fixtures and role grants are transaction-local
+-- and rolled back.
 BEGIN;
-SELECT plan(40);
+SELECT plan(52);
 
 -- Transaction-local test plumbing (rolled back):
 --   * postgres is a member of amo_app_writer via ADMIN OPTION but SET is off;
@@ -21,6 +22,12 @@ VALUES
   ('a1000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000001', 2, 'abandoned', 1, NULL, NULL, NULL, '2000-01-01T00:00:00Z'),
   ('a1000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000001', 4, 'review', 4, 4, '{"schemaVersion":1,"revision":4}', NULL, '2000-01-01T00:00:00Z'),
   ('b1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', 1, 'draft', 0, NULL, NULL, NULL, '2000-01-01T00:00:00Z');
+
+-- One answer under A's approved session: proves approved answers stay immutable
+-- after a rejected re-open attempt.
+INSERT INTO public.wizard_answers (id, session_id, owner_id, step, answers)
+VALUES ('a5000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000003',
+        'a0000000-0000-4000-8000-000000000001', 1, '{"schemaVersion":1,"probe":"approved"}');
 
 -- --- anon: denied at the grant layer --------------------------------------
 SET LOCAL ROLE anon;
@@ -103,9 +110,56 @@ SELECT is(
 
 -- Approved-session state is still constrained by review_state_check.
 SELECT throws_ok($$ UPDATE public.wizard_sessions SET revision = revision + 1 WHERE id = 'a1000000-0000-4000-8000-000000000003' $$,
-  '23514', NULL, 'revision cannot change on an approved session without re-freezing the review');
+  '23514', NULL, 'writer cannot bump revision on an approved session (guard trigger)');
 SELECT throws_ok($$ UPDATE public.wizard_sessions SET status = 'draft' WHERE id = 'a1000000-0000-4000-8000-000000000003' $$,
-  '23514', NULL, 'approved session cannot be reverted without clearing review/approval fields');
+  '23514', NULL, 'writer cannot move an approved session back to draft (guard trigger)');
+
+-- The original hole: an approved -> draft re-open with a fully self-consistent
+-- draft payload used to pass every CHECK; the terminal-state guard now rejects
+-- it, so the frozen review and its answers cannot be rewritten.
+SELECT throws_ok($$ UPDATE public.wizard_sessions
+  SET status = 'draft', current_step = 2, revision = 4,
+      reviewed_revision = NULL, review_snapshot = NULL, approved_at = NULL
+  WHERE id = 'a1000000-0000-4000-8000-000000000003' $$,
+  '23514', NULL, 'approved session cannot be re-opened with a self-consistent draft payload');
+SELECT ok(
+  (SELECT status = 'approved' AND current_step = 4 AND revision = 3
+          AND reviewed_revision = 3
+          AND review_snapshot = '{"schemaVersion":1,"revision":3}'::jsonb
+          AND approved_at IS NOT NULL
+     FROM public.wizard_sessions WHERE id = 'a1000000-0000-4000-8000-000000000003'),
+  'approved session row is unchanged after rejected re-open attempts');
+SELECT throws_ok($$ UPDATE public.wizard_sessions SET approved_at = now() WHERE id = 'a1000000-0000-4000-8000-000000000003' $$,
+  '23514', NULL, 'guard rejects any update to an approved session, not only status changes');
+
+-- Abandoned is terminal too: a re-open to draft is rejected.
+SELECT throws_ok($$ UPDATE public.wizard_sessions
+  SET status = 'draft', current_step = 1, revision = 2
+  WHERE id = 'a1000000-0000-4000-8000-000000000004' $$,
+  '23514', NULL, 'abandoned session is terminal and cannot be reopened');
+SELECT is((SELECT status FROM public.wizard_sessions WHERE id = 'a1000000-0000-4000-8000-000000000004'),
+  'abandoned', 'abandoned session stays abandoned after the rejected reopen');
+
+-- The guard must not block the legitimate pre-approval abandonment transition.
+UPDATE public.wizard_sessions SET status = 'abandoned'
+ WHERE id = 'a1000000-0000-4000-8000-000000000001';
+SELECT is((SELECT status FROM public.wizard_sessions WHERE id = 'a1000000-0000-4000-8000-000000000001'),
+  'abandoned', 'writer A can still abandon a draft session before approval');
+
+-- Approved answers must stay immutable even after a rejected re-open attempt:
+-- the parent is still approved, so UPDATE affects 0 rows and INSERT fails RLS.
+WITH u AS (
+  UPDATE public.wizard_answers SET answers = '{"schemaVersion":1,"probe":"tampered"}'
+   WHERE session_id = 'a1000000-0000-4000-8000-000000000003' RETURNING 1
+)
+SELECT is((SELECT count(*)::int FROM u), 0,
+  'approved answers remain immutable (UPDATE 0 rows) after a rejected re-open attempt');
+SELECT throws_ok($$ INSERT INTO public.wizard_answers (session_id, owner_id, step, answers)
+  VALUES ('a1000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001', 2, '{"schemaVersion":1}') $$,
+  '42501', NULL, 'approved answers remain immutable (INSERT denied) after a rejected re-open attempt');
+SELECT is(
+  (SELECT answers ->> 'probe' FROM public.wizard_answers WHERE id = 'a5000000-0000-4000-8000-000000000001'),
+  'approved', 'approved answer content is unchanged after rejected tamper attempts');
 
 -- Owner reassignment and delete are impossible for the writer.
 SELECT throws_ok($$ UPDATE public.wizard_sessions SET owner_id = 'b0000000-0000-4000-8000-000000000002' WHERE id = 'a1000000-0000-4000-8000-000000000001' $$,
@@ -139,6 +193,20 @@ SELECT throws_ok($$ DELETE FROM auth.users WHERE id = 'a0000000-0000-4000-8000-0
   '23503', NULL, 'account deletion is restricted while the user owns sessions');
 
 -- --- CHECK constraints (as postgres; each failing statement is isolated) ---
+-- The terminal-state guard is a trigger, so it also blocks the table owner
+-- (postgres, which bypasses RLS and owns the tables); this is not just a
+-- privilege/RLS restriction.
+SELECT throws_ok($$ UPDATE public.wizard_sessions
+  SET status = 'draft', current_step = 2, revision = 4,
+      reviewed_revision = NULL, review_snapshot = NULL, approved_at = NULL
+  WHERE id = 'a1000000-0000-4000-8000-000000000003' $$,
+  '23514', NULL, 'terminal-session guard rejects an approved re-open even as postgres');
+SELECT throws_ok($$ UPDATE public.wizard_sessions
+  SET status = 'draft', revision = 2 WHERE id = 'a1000000-0000-4000-8000-000000000004' $$,
+  '23514', NULL, 'terminal-session guard rejects an abandoned re-open even as postgres');
+SELECT is((SELECT status FROM public.wizard_sessions WHERE id = 'a1000000-0000-4000-8000-000000000003'),
+  'approved', 'approved session remains approved after the postgres reopen attempt');
+
 SELECT throws_ok($$ INSERT INTO public.wizard_sessions (owner_id, status) VALUES ('a0000000-0000-4000-8000-000000000001', 'bogus') $$,
   '23514', NULL, 'status must be draft/review/approved/abandoned');
 SELECT throws_ok($$ INSERT INTO public.wizard_sessions (owner_id, current_step) VALUES ('a0000000-0000-4000-8000-000000000001', 0) $$,

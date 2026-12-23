@@ -1,5 +1,6 @@
 -- AMO-39 — core owner-scoped data model: five tables, composite ownership FKs,
--- indexes, updated_at/completed_at triggers, RLS and explicit grants.
+-- indexes, updated_at/completed_at/terminal-session guard triggers, RLS and
+-- explicit grants.
 --
 -- Scope / handoff:
 --   * This migration creates NO RPCs and NO client write path. AMO-40/41 own the
@@ -19,6 +20,10 @@
 --     require reviewed_revision = revision and snapshot.revision =
 --     reviewed_revision), approved_at iff status = approved. Triggers never bump
 --     revision: only the AMO-40 save/review RPCs increment it.
+--     Approved and abandoned rows are terminal: a BEFORE UPDATE guard rejects
+--     any mutation (including an approved -> draft re-open), so approved
+--     sessions/answers cannot be rewritten; SELECT ... FOR UPDATE still works
+--     for AMO-41's idempotent approval retry.
 --   * wizard_answers: one row per (session_id, step), answers object, nullable
 --     suggestions object (AI proposals stay separate from accepted answers).
 --     Composite FK (session_id, owner_id) -> wizard_sessions.
@@ -236,7 +241,9 @@ comment on table public.project_tasks is
   'AMO-39 ordered tasks of a phase. Structural fields immutable; only status/completed_at/updated_at may move.';
 
 -- ===========================================================================
--- 2. Triggers: updated_at on every table and completed_at on tasks only.
+-- 2. Triggers: updated_at on every table, completed_at on tasks, and a
+--    terminal-state guard on wizard_sessions (approved/abandoned rows are
+--    immutable).
 -- ===========================================================================
 -- No revision bumps and no cross-row/remote side effects here. Revision and
 -- state transitions are the AMO-40/41 RPCs' responsibility. Trigger functions
@@ -280,9 +287,38 @@ begin
 end;
 $$;
 
+-- Terminal-state guard. An approved session row must stay frozen: without this
+-- guard an owner could UPDATE an approved session back to draft (clearing the
+-- review fields) and then rewrite the answers under the old review — the CHECK
+-- constraints alone allowed that because the resulting row is a self-consistent
+-- draft. Abandoned is likewise terminal and cannot be re-opened. This is a
+-- BEFORE UPDATE trigger, so AMO-41's `SELECT ... FOR UPDATE` retry lock on an
+-- approved session still succeeds; only an actual UPDATE is rejected.
+create function private.guard_wizard_session_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.status = 'approved' then
+    raise exception 'approved wizard session is immutable (status % -> %)', old.status, new.status
+      using errcode = '23514';
+  end if;
+  if old.status = 'abandoned' then
+    raise exception 'abandoned wizard session is terminal and cannot be reopened (status % -> %)', old.status, new.status
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
 revoke all on function private.set_updated_at() from public, anon, authenticated, service_role, amo_app_writer;
 revoke all on function private.set_task_completed_at() from public, anon, authenticated, service_role, amo_app_writer;
+revoke all on function private.guard_wizard_session_immutable() from public, anon, authenticated, service_role, amo_app_writer;
 
+create trigger wizard_sessions_guard_immutable_trg
+  before update on public.wizard_sessions
+  for each row execute function private.guard_wizard_session_immutable();
 create trigger wizard_sessions_updated_at_trg
   before update on public.wizard_sessions
   for each row execute function private.set_updated_at();
@@ -317,6 +353,12 @@ create index wizard_sessions_owner_recent_idx
   on public.wizard_sessions (owner_id, updated_at desc, id desc)
   where status in ('draft', 'review');
 
+-- Owner-wide session reads/cleanup across all statuses (RLS always filters on
+-- owner_id; the partial resume index cannot serve approved/abandoned rows or
+-- unfiltered owner reads).
+create index wizard_sessions_owner_idx
+  on public.wizard_sessions (owner_id);
+
 -- Owner-wide answer reads/retention cleanup (per-session fetch uses the unique
 -- (session_id, step) index).
 create index wizard_answers_owner_idx
@@ -335,6 +377,11 @@ create index roadmap_phases_owner_idx
 create index project_tasks_open_due_idx
   on public.project_tasks (owner_id, due_date, id)
   where status in ('todo', 'doing') and due_date is not null;
+
+-- Owner-wide task reads/counts across all statuses (dashboard totals, done/
+-- canceled tasks, cleanup); the partial open-due index cannot serve these.
+create index project_tasks_owner_idx
+  on public.project_tasks (owner_id);
 
 -- ===========================================================================
 -- 4. Row level security
@@ -480,10 +527,11 @@ create policy wizard_sessions_writer_insert on public.wizard_sessions
 -- USING is intentionally owner-only (not restricted to draft/review):
 -- AMO-41's approve_wizard must `SELECT ... FOR UPDATE` an already-approved
 -- session to return the existing project on idempotent retry, and PostgreSQL
--- applies the UPDATE policy's USING clause to SELECT ... FOR UPDATE. The
--- "no edits after approval" rule is enforced by the AMO-40/41 RPC state checks
--- plus wizard_sessions_review_state_check below; approved answers are also
--- hard-blocked for the writer by the wizard_answers policies.
+-- applies the UPDATE policy's USING clause to SELECT ... FOR UPDATE. Actual
+-- mutations of approved/abandoned rows are rejected by the
+-- wizard_sessions_guard_immutable_trg BEFORE UPDATE trigger (and by the RPC
+-- state checks plus wizard_sessions_review_state_check); approved answers are
+-- also hard-blocked for the writer by the wizard_answers policies below.
 create policy wizard_sessions_writer_update on public.wizard_sessions
   for update to amo_app_writer
   using (owner_id = (select private.current_owner_id()))

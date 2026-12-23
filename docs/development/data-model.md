@@ -9,9 +9,9 @@ Files delivered by AMO-39:
 
 | Path | Purpose |
 | --- | --- |
-| `supabase/migrations/20261223000002_core_schema_and_rls.sql` | Five tables, composite ownership FKs, CHECKs, indexes, `updated_at`/`completed_at` triggers, RLS, grants, policies, `private.current_owner_id()` |
+| `supabase/migrations/20261223000002_core_schema_and_rls.sql` | Five tables, composite ownership FKs, CHECKs, indexes, `updated_at`/`completed_at`/terminal-session guard triggers, RLS, grants, policies, `private.current_owner_id()` |
 | `supabase/tests/schema_test.sql` | Catalog: tables/columns/constraints/indexes/triggers/grants/policies (50 assertions) |
-| `supabase/tests/wizard_sessions_rls_test.sql` | Sessions isolation, writer path, `FOR UPDATE`, state checks (40) |
+| `supabase/tests/wizard_sessions_rls_test.sql` | Sessions isolation, writer path, `FOR UPDATE`, terminal-state guard, approved-answer immutability, state checks (52) |
 | `supabase/tests/wizard_answers_rls_test.sql` | Answers isolation, approved-answer immutability, composite FK, unique step (35) |
 | `supabase/tests/projects_rls_test.sql` | Project isolation, approved-brief immutability, one-per-session, composite FK (35) |
 | `supabase/tests/roadmap_phases_rls_test.sql` | Phase isolation/order/status, structural immutability, composite FK (30) |
@@ -101,7 +101,8 @@ approval/retry key. `wizard_answers` has `UNIQUE (session_id, step)`;
   answers/suggestions ≤ 512 KiB (contract 256 KiB), review_snapshot and
   approved_brief ≤ 1 MiB (contract 512 KiB). Exact caps are enforced by
   contracts in AMO-40/41.
-- **Triggers are only `updated_at` and `completed_at`; no revision bump.**
+- **Triggers are `updated_at`, `completed_at` and the terminal-session guard;
+  no revision bump.**
   - `private.set_updated_at()` (BEFORE UPDATE, all five tables) sets
     `NEW.updated_at = now()`. `revision` is untouched; only the AMO-40/41 RPCs
     increment it.
@@ -110,14 +111,25 @@ approval/retry key. `wizard_answers` has `UNIQUE (session_id, step)`;
     `done` stamps `coalesce(supplied, now())`; `done → done` preserves the
     original timestamp. The CHECK remains the invariant when triggers are
     disabled (tested).
+  - `private.guard_wizard_session_immutable()` (BEFORE UPDATE on
+    `wizard_sessions`): rejects **any** UPDATE when `OLD.status` is `approved` or
+    `abandoned` (SQLSTATE `23514`). This closes the re-open hole where an
+    approved session could be turned back into a self-consistent `draft`
+    (clearing the review fields) and then have its answers rewritten; abandoned
+    is terminal too. Because it is a BEFORE UPDATE trigger rather than a
+    USING-policy restriction, `SELECT ... FOR UPDATE` still locks approved
+    sessions for AMO-41's idempotent retry; rows stay unchanged after rejected
+    re-open attempts (tested as both writer and postgres).
   - Trigger functions are `SECURITY INVOKER` in the unexposed `private` schema,
     pin `search_path = ''`, and have EXECUTE revoked from every non-owner role
     (triggers still fire; the writer/Data API roles cannot call them directly).
 
 ## 4. Indexes and query plans
 
-17 indexes in `public`: 5 PKs, 7 unique-constraint indexes, 5 explicit query
-indexes. No duplicate/unplanned indexes.
+19 indexes in `public`: 5 PKs, 7 unique-constraint indexes, 7 explicit query
+indexes. No duplicate/unplanned indexes. The plain `(owner_id)` indexes cover
+owner-wide reads/cleanup across all statuses; the partial indexes are narrower
+and serve the ordered resume/open-due shapes.
 
 | Query shape | Index |
 | --- | --- |
@@ -129,6 +141,8 @@ indexes. No duplicate/unplanned indexes.
 | Ordered tasks | `project_tasks_phase_position_key (phase_id, position)` |
 | Upcoming work across projects | `project_tasks_open_due_idx (owner_id, due_date, id) WHERE status IN ('todo','doing') AND due_date IS NOT NULL` |
 | Owner-wide answer/phase reads and cleanup | `wizard_answers_owner_idx (owner_id)`, `roadmap_phases_owner_idx (owner_id)` |
+| Owner-wide session reads/cleanup, all statuses (approved/abandoned rows, RLS owner filter) | `wizard_sessions_owner_idx (owner_id)` |
+| Owner-wide task reads/counts, all statuses (dashboard totals, done/canceled, cleanup) | `project_tasks_owner_idx (owner_id)` |
 
 `EXPLAIN (ANALYZE, BUFFERS)` evidence below was captured as
 `authenticated` user A with a rolled-back synthetic volume of **450 sessions,
@@ -144,6 +158,17 @@ indexes. No duplicate/unplanned indexes.
 | 4 | phases for one project `ORDER BY position` | `Bitmap Index Scan on roadmap_phases_project_position_key`; `Filter: (owner_id = (InitPlan 3).col1)` | 0.036 ms |
 | 5 | tasks for one phase `ORDER BY position` | `Bitmap Index Scan on project_tasks_phase_position_key`; `Filter: (owner_id = (InitPlan 3).col1)` | 0.028 ms |
 | 6 | open dated tasks `WHERE status IN ('todo','doing') AND due_date IS NOT NULL ORDER BY due_date, id LIMIT 20` | `Index Only Scan using project_tasks_open_due_idx`; `Index Cond: (owner_id = (InitPlan 1).col1)`; `Heap Fetches: 20` | 0.034 ms |
+| 7 | owner-wide sessions across statuses `WHERE status = 'approved'` (8,000-session volume*) | `Bitmap Index Scan on wizard_sessions_owner_idx`; `Index Cond: (owner_id = (InitPlan 1).col1)`; `Filter: (status = 'approved')` | 0.449 ms |
+| 8 | owner-wide task count, all statuses (16,000-task volume*) | `Bitmap Index Scan on project_tasks_owner_idx`; `Index Cond: (owner_id = (InitPlan 1).col1)` | 1.034 ms |
+
+\* Rows 1–6 use 450 sessions / 600 answers / 150 projects / 300 phases / 600
+tasks. At that small volume the planner chose a seq scan for owner-wide
+all-status queries (approved-session lookup, task count), so rows 7–8 were
+measured on a second rolled-back volume of **8,000 sessions / 16,000 tasks**
+(4,000 sessions and 8,000 tasks per owner) to show the plain owner indexes in
+use. A pure `count(*)` over all sessions still seq-scans (50 % selectivity,
+expected); the partial indexes for the resume-draft and open-due shapes still
+serve those queries at the 450-row volume shown in rows 1 and 6.
 
 This was a local, rolled-back measurement (no committed rows); it proves index
 applicability under RLS, not production latency.
@@ -187,9 +212,10 @@ migration may add explicit DELETE grants for abandoned drafts.
     draft/review**: PostgreSQL applies the UPDATE policy USING clause to
     `SELECT ... FOR UPDATE`, and AMO-41's `approve_wizard` must lock an
     already-approved session to return the existing project on idempotent
-    retry. "No edits after approval" is enforced by the AMO-40/41 RPC state
-    checks plus `wizard_sessions_review_state_check`; approved answers are
-    additionally hard-blocked below.
+    retry. Actual mutations of approved/abandoned rows are rejected by
+    `wizard_sessions_guard_immutable_trg` (and by the RPC state checks plus
+    `wizard_sessions_review_state_check`); approved answers are additionally
+    hard-blocked below.
   - `wizard_answers`: SELECT owner-scoped; INSERT and UPDATE require
     `owner_id = (select private.current_owner_id())` **and** an existing parent
     session owned by the caller with status in `('draft','review')`. Once the
@@ -225,8 +251,11 @@ unexposed `private` schema, so it is not reachable through the Data API.
 2. Writer RLS policies use `private.current_owner_id()`; authenticated read
    policies use `auth.uid()`.
 3. `approve_wizard` may `SELECT ... FOR UPDATE` an approved owned session
-   (tested); retries must return the existing project, while any state-changing
-   write to approved drafts is rejected by the RPC and/or CHECK constraints.
+   (tested); retries must return the existing project **without updating the
+   approved session row** — any UPDATE to an approved/abandoned session is
+   rejected by `wizard_sessions_guard_immutable_trg` (SQLSTATE `23514`), so an
+   RPC that tries to touch the row on retry will fail. The `review -> approved`
+   transition itself is a single UPDATE from `review` and remains allowed.
 4. Do not add `ALTER FUNCTION ... OWNER TO postgres`; ownership transfer to
    `amo_app_writer` remains mandatory. Do not grant `auth` schema access by
    granting `authenticated` membership to the writer.
@@ -238,7 +267,7 @@ unexposed `private` schema, so it is not reachable through the Data API.
 | `projects.approved_brief`, `name`, `source_*`, `approved_at` | Column-level UPDATE privilege (writer) + no client DML + no DELETE |
 | Phase/task structural fields (`position`, `title`, `target_date`/`due_date`, parent id) | Column-level UPDATE privilege + no DELETE |
 | Answers of an approved session | RLS parent-status predicate (`draft`/`review` only); UPDATE 0 rows, INSERT/upsert `42501` |
-| Approved session row | RPC state checks + `review_state`/`review_snapshot` CHECKs; session remains lockable `FOR UPDATE` for retry; clients have no write grant |
+| Approved session row (and abandoned) | BEFORE UPDATE guard trigger rejects every UPDATE (including an approved → draft re-open); `review_state`/`review_snapshot` CHECKs; `SELECT ... FOR UPDATE` remains available for retry; clients have no write grant |
 | Owner reassignment | `owner_id` absent from every UPDATE grant; WITH CHECK owner predicate; composite FKs |
 | Deletion of approved records | `RESTRICT` FKs from project→session, phase→project, task→phase; no DELETE grants |
 
@@ -276,16 +305,21 @@ link/push/reset; legacy `ebciz…` project untouched).
 | `supabase db reset` (1st) | exit 0; applied `20261222000001` then `20261223000002`; seeded A/B |
 | `supabase db reset` (2nd) | exit 0; same replay from empty DB (role persisted; migration idempotent) |
 | `supabase migration list` | Local and Local DB both list `20261222000001` and `20261223000002` |
-| `supabase test db` | **PASS** — 7 files, **239 assertions** (baseline 14 + AMO-39 225) |
+| `supabase test db` | **PASS** — 7 files, **251 assertions** (baseline 14 + AMO-39 237) |
 | `npm run db:types` | exit 0; regenerated `src/lib/supabase/database.types.ts` (five tables, composite relationships; no private functions exposed) |
 | `npm test` | **37/37 pass** (existing unit suite unchanged) |
 | `npx tsc --noEmit` | exit 0 |
 | `npm run build` | exit 0 (Next.js production build; routes `/`, `/_not-found`, `/api/copilotkit/[[...slug]]`) |
 
 pgTAP files: `baseline_security_test.sql` (14), `schema_test.sql` (50),
-`wizard_sessions_rls_test.sql` (40), `wizard_answers_rls_test.sql` (35),
+`wizard_sessions_rls_test.sql` (52), `wizard_answers_rls_test.sql` (35),
 `projects_rls_test.sql` (35), `roadmap_phases_rls_test.sql` (30),
 `project_tasks_rls_test.sql` (35).
+
+PR #10 review follow-up (same branch): added the terminal-session guard trigger
+and re-open/immutability assertions (writer + postgres), plus the plain
+`(owner_id)` indexes on `wizard_sessions` and `project_tasks`; totals above
+include those additions.
 
 Test mechanics (all inside `BEGIN … ROLLBACK`, so nothing persists):
 
@@ -301,17 +335,29 @@ Test mechanics (all inside `BEGIN … ROLLBACK`, so nothing persists):
 - Negative cases assert SQLSTATE (`42501` permission/RLS, `23503` FK,
   `23505` unique, `23514` CHECK); allowed writer paths assert row counts and
   resulting values. The `completed_at` CHECK is also exercised with user
-  triggers disabled to prove the constraint is independent of the trigger.
+  triggers disabled to prove the constraint is independent of the trigger. The
+  terminal-state guard is exercised as writer A (approved → draft with a fully
+  self-consistent draft payload, approved metadata update, abandoned → draft)
+  and as postgres (bypasses RLS, proving the trigger is not just a privilege
+  filter), followed by assertions that the session row, frozen review and
+  approved answers are unchanged and still immutable.
 
 ## 8. Open items / handoff
 
 - **AMO-40/41** must implement the writer RPCs, use
   `private.current_owner_id()` (not `auth.uid()`), transfer helper ownership to
   `amo_app_writer`, revoke/grant EXECUTE explicitly, and retain the
-  `SELECT … FOR UPDATE` retry behaviour. RPCs (not the DB) enforce: state
-  transitions, current revision/expected-revision matching, contiguous answers
-  and snapshot equality, approved-session edit denial, and the "project only
-  from approved review" rule.
+  `SELECT … FOR UPDATE` retry behaviour. The DB already rejects any UPDATE to
+  approved/abandoned session rows and blocks answer writes under an approved
+  session, so `approve_wizard` retries must return the existing project without
+  touching the session row. RPCs still enforce: state transitions, current
+  revision/expected-revision matching, contiguous answers and snapshot
+  equality, approved-session edit denial, and the "project only from approved
+  review" rule.
+- **Terminal-state guard evolution**: if a later feature (e.g. AMO-44
+  versioning or an admin un-archive) legitimately needs to mutate an
+  approved/abandoned session, add a forward migration that explicitly replaces
+  or relaxes `wizard_sessions_guard_immutable_trg`; do not disable it ad hoc.
 - **AMO-42** should re-run this replay, inspect `pg_policies`/grants/defaults on
   an isolated preview target, check the hosted migration-runner role and
   `pg_default_acl`, and record restore/recovery evidence. Keep `private` out of

@@ -11,7 +11,7 @@ Quick start (local disposable stack only; Supabase CLI 3.7.0, Docker running):
 supabase start
 supabase db reset     # migrations + seed; replay twice to prove idempotency
 supabase migration list
-supabase test db      # 7 files / 239 assertions (baseline 14 + AMO-39 225)
+supabase test db      # 7 files / 251 assertions (baseline 14 + AMO-39 237)
 npm run db:types      # regenerate src/lib/supabase/database.types.ts
 supabase stop
 ```

@@ -22,8 +22,9 @@ AMO-37 delivers:
 
 AMO-39 (implemented — see [`data-model.md`](./data-model.md)) adds
 `supabase/migrations/20261223000002_core_schema_and_rls.sql` (five owner-scoped
-tables, composite ownership FKs, CHECKs, indexes, `updated_at`/`completed_at`
-triggers, RLS, grants and `private.current_owner_id()`), six pgTAP test files
+tables, composite ownership FKs, CHECKs, indexes, `updated_at`/`completed_at`/
+terminal-session guard triggers, RLS, grants and `private.current_owner_id()`),
+six pgTAP test files
 and the regenerated `src/lib/supabase/database.types.ts`.
 
 Owned by later tasks (do **not** duplicate here):
@@ -63,7 +64,7 @@ Owned by later tasks (do **not** duplicate here):
 | `supabase/.gitignore` | Generated; ignores `.temp/`, `.branches/`, local env files |
 | `supabase/README.md` | Local directory orientation |
 | `src/lib/supabase/database.types.ts` | Generated types (public schema only); regenerate after migrations |
-| `supabase/tests/*_test.sql` | Baseline (14) + six AMO-39 pgTAP files (225) = 239 assertions |
+| `supabase/tests/*_test.sql` | Baseline (14) + six AMO-39 pgTAP files (237) = 251 assertions |
 | `docs/development/database.md` | This runbook |
 | `docs/development/data-model.md` | AMO-39 tables/constraints/RLS/grants, writer handoff, EXPLAIN/API/test evidence |
 | `package.json` scripts | `db:reset`, `db:types`, `test:db` |
@@ -162,7 +163,11 @@ For future objects created by `postgres` (the migration runner):
   `amo_app_writer` (SELECT/INSERT/UPDATE, including the SELECT/UPDATE policies
   needed for `FOR UPDATE`/`RETURNING`); no `auth.uid() is null` branches; no
   `raw_user_meta_data`; column-level writer UPDATE grants keep approved
-  briefs, phase/task structure and `owner_id` immutable; no DELETE grants.
+  briefs, phase/task structure and `owner_id` immutable; no DELETE grants; a
+  BEFORE UPDATE guard trigger makes approved/abandoned session rows terminal
+  (no approved → draft re-open) while `SELECT ... FOR UPDATE` still works for
+  AMO-41 retry; plain `(owner_id)` indexes exist on all child/session tables
+  for owner-wide reads.
 - **AMO-40/41:** `private` helpers with `SET search_path = ''`, fully qualified
   names, `ALTER FUNCTION ... OWNER TO amo_app_writer`, `REVOKE ALL ON FUNCTION
   ... FROM PUBLIC, anon, authenticated, service_role`, then `GRANT EXECUTE` to
@@ -203,7 +208,7 @@ supabase migration list
 # regenerate types atomically (temp file + mv; never truncates on failure)
 npm run db:types           # scripts/generate-db-types.sh
 
-# pgTAP tests: baseline (14) + AMO-39 (225) = 239 assertions
+# pgTAP tests: baseline (14) + AMO-39 (237) = 251 assertions
 supabase test db           # or: npm run test:db
 
 # stop local containers (rollback of local stack)
@@ -216,7 +221,7 @@ Notes:
   `supabase/seed.sql`. It is **local-only**; never pass `--remote`.
 - `supabase gen types` defaults to the local stack. Do not add `--remote` here.
 - `supabase test db` runs all files in `supabase/tests/`: baseline (14) plus six
-  AMO-39 files (225) = **7 files / 239 assertions**; it should exit 0 with
+  AMO-39 files (237) = **7 files / 251 assertions**; it should exit 0 with
   `Result: PASS`. A `NOTESTS` or failure is now a regression, not the expected
   state. AMO-39 tests impersonate `authenticated`/`anon`/`amo_app_writer` with
   `SET LOCAL ROLE` + `SET LOCAL request.jwt.claims`; writer tests grant the
@@ -361,7 +366,7 @@ and PostgREST A/B/anon evidence: [`data-model.md`](./data-model.md).
 | --- | --- |
 | `supabase db reset` (twice) | exit 0 both times; applied `20261222000001` then `20261223000002`, seeded A/B |
 | `supabase migration list` | Local = Local DB for both migrations |
-| `supabase test db` | **PASS** — 7 files, **239 assertions** (baseline 14 + AMO-39 225) |
+| `supabase test db` | **PASS** — 7 files, **251 assertions** (baseline 14 + AMO-39 237) |
 | `npm run db:types` | exit 0; five tables + relationships in `src/lib/supabase/database.types.ts`; private functions not exposed |
 | `npm test` | **37/37 pass** |
 | `npx tsc --noEmit` | exit 0 |
@@ -374,6 +379,10 @@ Post-reset SQL/API verification (all local):
 - Grants: anon/service_role/PUBLIC none; authenticated SELECT only; writer
   SELECT/INSERT + column-level UPDATE only; no DELETE/TRUNCATE; writer owns no
   tables; no SECURITY DEFINER functions yet.
+- Triggers: 7 non-internal — `updated_at` on all five tables, `completed_at` on
+  tasks, and `wizard_sessions_guard_immutable_trg` (rejects every UPDATE to an
+  approved or abandoned session, including an approved → draft re-open; tested
+  as writer and postgres; `FOR UPDATE` retry still works).
 - `auth.uid()` cannot be called as `amo_app_writer` (no `auth` schema USAGE);
   `private.current_owner_id()` is the writer claim reader and matches
   `auth.uid()` for the same claims (data-model §5.3).
@@ -381,11 +390,14 @@ Post-reset SQL/API verification (all local):
   anon 401; A/B 200 owner-only; cross-owner id lookup `[]`; direct
   POST/PATCH/DELETE 403; `Accept-Profile`/`Content-Profile: private` 406.
 - EXPLAIN (ANALYZE, BUFFERS) as A on 450 sessions / 600 answers / 150 projects /
-  300 phases / 600 tasks used all planned indexes, including
+  300 phases / 600 tasks used the planned indexes, including
   `wizard_sessions_owner_recent_idx`, `projects_owner_recent_idx`,
   `wizard_answers_session_step_key`, `roadmap_phases_project_position_key`,
   `project_tasks_phase_position_key`, and `project_tasks_open_due_idx`
-  (index-only).
+  (index-only). On a larger 8,000-session / 16,000-task volume the plain
+  `wizard_sessions_owner_idx` and `project_tasks_owner_idx` indexes were used
+  for owner-wide approved-session and task-count reads (Bitmap Index Scan);
+  small-volume owner-wide queries seq-scan by design.
 
 ## 9. Troubleshooting / known quirks
 
@@ -403,7 +415,14 @@ Post-reset SQL/API verification (all local):
   `san1894-db-rehearsal`).
 - **`supabase test db` reports `NOTESTS`**: the baseline test file is missing or
   not mounted; restore `supabase/tests/baseline_security_test.sql`. A passing
-  run is 7 files / 239 assertions.
+  run is 7 files / 251 assertions.
+- **`approved wizard session is immutable` / `abandoned wizard session is
+  terminal`**: expected when an UPDATE targets a terminal session row. The
+  BEFORE UPDATE guard (`wizard_sessions_guard_immutable_trg`) rejects every
+  update to approved/abandoned rows, including an approved → draft re-open;
+  `SELECT ... FOR UPDATE` still locks approved rows for AMO-41 retry. Do not
+  disable the trigger; a later need to mutate terminal rows requires a forward
+  migration with explicit review.
 - **`permission denied for schema auth` as `amo_app_writer`**: expected on local
   Supabase — the postgres runner cannot grant `USAGE` on the
   `supabase_admin`-owned `auth` schema, and `GRANT USAGE ON SCHEMA auth` warns
