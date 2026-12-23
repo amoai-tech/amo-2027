@@ -1,0 +1,18 @@
+docs/development/database.md
+  h_3704a4357ee52f 282-283
+scripts/generate-db-types.sh
+  h_3704a4357ee52f 7
+supabase/tests/baseline_security_test.sql
+  h_3704a4357ee52f 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e621a40fe1a3e5fe3cf644b4b707a6d0604ae69",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
