@@ -1,0 +1,82 @@
+.env.example
+  h_3704a4357ee52f 22,28-35,38-39,41-45,47-51
+docs/auth.md
+  h_3704a4357ee52f 1-233
+package-lock.json
+  h_3704a4357ee52f 24-25,6768-6914,11880-11888
+package.json
+  h_3704a4357ee52f 18,38-39
+scripts/verify-auth-local.mts
+  h_3704a4357ee52f 1-671
+src/app/_components/protected-shell.tsx
+  h_3704a4357ee52f 1-58
+src/app/app/page.tsx
+  h_3704a4357ee52f 1-60
+src/app/auth/_components/auth-shell.tsx
+  h_3704a4357ee52f 1-82
+src/app/auth/actions/forgot-password/route.ts
+  h_3704a4357ee52f 1-76
+src/app/auth/actions/reset-password/route.ts
+  h_3704a4357ee52f 1-82
+src/app/auth/actions/sign-in/route.ts
+  h_3704a4357ee52f 1-67
+src/app/auth/actions/sign-out/route.ts
+  h_3704a4357ee52f 1-28
+src/app/auth/actions/sign-up/route.ts
+  h_3704a4357ee52f 1-95
+src/app/auth/auth-code-error/page.tsx
+  h_3704a4357ee52f 1-67
+src/app/auth/confirm/route.ts
+  h_3704a4357ee52f 1-93
+src/app/auth/forgot-password/page.tsx
+  h_3704a4357ee52f 1-93
+src/app/auth/page.tsx
+  h_3704a4357ee52f 1-200
+src/app/auth/reset-password/page.tsx
+  h_3704a4357ee52f 1-116
+src/app/wizard/page.tsx
+  h_3704a4357ee52f 1-42
+src/lib/auth/http.ts
+  h_3704a4357ee52f 1-98
+src/lib/auth/messages.ts
+  h_3704a4357ee52f 1-53
+src/lib/auth/redirect.ts
+  h_3704a4357ee52f 1-106
+src/lib/auth/require-user.ts
+  h_3704a4357ee52f 1-64
+src/lib/auth/responses.ts
+  h_3704a4357ee52f 1-49
+src/lib/auth/session.ts
+  h_3704a4357ee52f 1-84
+src/lib/supabase/client.ts
+  h_3704a4357ee52f 1-17
+src/lib/supabase/config.ts
+  h_3704a4357ee52f 1-51
+src/lib/supabase/proxy.ts
+  h_3704a4357ee52f 1-123
+src/lib/supabase/server.ts
+  h_3704a4357ee52f 1-37
+src/proxy.ts
+  h_3704a4357ee52f 1-21
+tests/auth-boundaries.test.mts
+  h_3704a4357ee52f 1-98
+tests/auth-http.test.mts
+  h_3704a4357ee52f 1-120
+tests/auth-messages.test.mts
+  h_3704a4357ee52f 1-38
+tests/auth-redirect.test.mts
+  h_3704a4357ee52f 1-134
+tests/auth-session.test.mts
+  h_3704a4357ee52f 1-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6471b5c184ea4bbdd99e075c12d14aa4507e9eb4",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
