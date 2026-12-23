@@ -63,20 +63,33 @@ function signalText(field: SignalField, profile: BusinessProfile, diagnostics: D
   }
 }
 
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function isWordChar(char: string | undefined): boolean {
+  if (char === undefined) return false;
+  const code = char.charCodeAt(0);
+  return (code >= 48 && code <= 57) || (code >= 97 && code <= 122);
 }
 
 /**
- * Match one keyword at a word boundary. A trailing `*` allows any suffix, so
- * "enquir*" matches "enquiries" while "miss" does not match "commission",
- * "book*" does not match "Facebook" and "web" does not match "webinar".
+ * Match one keyword at a word boundary without building a dynamic RegExp. A
+ * trailing `*` allows any suffix, so "enquir*" matches "enquiries" while "miss"
+ * does not match "commission", "book*" does not match "Facebook" and "web" does
+ * not match "webinar".
  */
 export function keywordMatches(text: string, keyword: string): boolean {
+  const haystack = text.toLowerCase();
   const isPrefix = keyword.endsWith("*");
-  const body = escapeRegExp(isPrefix ? keyword.slice(0, -1) : keyword);
-  const suffix = isPrefix ? "" : "(?![a-z0-9])";
-  return new RegExp(`(?:^|[^a-z0-9])${body}${suffix}`, "i").test(text);
+  const needle = (isPrefix ? keyword.slice(0, -1) : keyword).toLowerCase();
+  if (needle.length === 0) return false;
+  let from = 0;
+  for (;;) {
+    const index = haystack.indexOf(needle, from);
+    if (index === -1) return false;
+    const before = index === 0 ? undefined : haystack.charAt(index - 1);
+    const afterIndex = index + needle.length;
+    const after = afterIndex >= haystack.length ? undefined : haystack.charAt(afterIndex);
+    if (!isWordChar(before) && (isPrefix || !isWordChar(after))) return true;
+    from = index + 1;
+  }
 }
 
 function signalMatches(signal: ServiceSignal, profile: BusinessProfile, diagnostics: Diagnostics): boolean {

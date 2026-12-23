@@ -34,7 +34,9 @@ import {
   contextFor,
   execTool,
   newStore,
+  readState,
   realEstateInputs,
+  seedWorkspace,
   sparseDiagnostics,
   sparseProfile,
 } from "./fixtures/strategy/helpers.mts";
@@ -165,9 +167,9 @@ test("an async (Promise-based) workspace store works end-to-end through the tool
       await Promise.resolve();
       return inner.get(userId);
     },
-    set: async (userId, state) => {
+    set: async (userId, state, expectedRevision) => {
       await Promise.resolve();
-      inner.set(userId, state);
+      inner.set(userId, state, expectedRevision);
     },
   };
   const { profile, diagnostics } = realEstateInputs();
@@ -233,6 +235,40 @@ test("a concurrent workspace edit during generation yields STALE_WORKSPACE and i
   assert.match(result.error.message, /workspace changed/i);
   assert.equal(reads, 2, "generation reads once to plan and once before committing");
   assert.equal(writes, 0, "a stale draft must not overwrite newer workspace state");
+});
+
+test("recommendServices uses compare-and-set and reports STALE_WORKSPACE when diagnostics change mid-write", async () => {
+  const inner = newStore();
+  const { profile, diagnostics } = realEstateInputs();
+  await seedWorkspace(inner);
+  let injected = false;
+  const racingStore: StrategyWorkspaceStore = {
+    get: async (userId) => {
+      const snapshot = inner.get(userId);
+      if (!injected && snapshot !== undefined) {
+        injected = true;
+        // Simulate saveDiagnostics winning the race after recommendServices read.
+        const concurrent = await execTool(
+          strategyTools.saveDiagnostics,
+          { diagnostics: { ...diagnostics, goals: ["Concurrent diagnostics edit"] } },
+          contextFor(inner),
+        );
+        assert.equal(concurrent.ok, true);
+      }
+      return snapshot;
+    },
+    set: (userId, state, expectedRevision) => inner.set(userId, state, expectedRevision),
+  };
+
+  const result = await execTool(strategyTools.recommendServices, {}, contextFor(racingStore));
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "STALE_WORKSPACE");
+  assert.match(result.error.message, /workspace changed/i);
+
+  const stored = await readState(inner);
+  assert.deepEqual(stored?.diagnostics?.goals, ["Concurrent diagnostics edit"]);
+  assert.deepEqual(stored?.recommendations, [], "stale recommendations must not overwrite newer diagnostics");
+  assert.equal(stored?.revision, 3, "the winning diagnostics save advanced the revision");
 });
 
 test("a missing workspace store fails closed outside development/test; development may use ephemeral memory", async () => {

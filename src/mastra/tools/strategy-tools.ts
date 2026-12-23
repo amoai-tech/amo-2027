@@ -25,6 +25,7 @@ import {
 } from "@/lib/contracts";
 import {
   StrategyPlanError,
+  StrategyWorkspaceConflictError,
   catalogSummary,
   emptyStrategyWorkspaceState,
   rankServices,
@@ -59,7 +60,21 @@ async function loadState(store: StrategyWorkspaceStore, userId: string): Promise
 
 function planErrorToToolError(error: unknown, fallbackMessage: string): StrategyToolError {
   if (error instanceof StrategyPlanError) return toolError(error.code, error.message);
+  if (error instanceof StrategyWorkspaceConflictError) {
+    return toolError(
+      "STALE_WORKSPACE",
+      "The workspace changed while this update was being saved. Re-read the saved profile, diagnostics and recommendations, then retry.",
+    );
+  }
   return toolError("INTERNAL", fallbackMessage);
+}
+
+/** Build the next workspace state: bump revision + timestamp, then apply changes. */
+function advanceState(
+  current: StrategyWorkspaceState,
+  changes: Partial<StrategyWorkspaceState>,
+): StrategyWorkspaceState {
+  return { ...current, ...changes, revision: current.revision + 1, updatedAt: nowIso() };
 }
 
 /** Read a user's workspace; ok even when nothing is saved yet. */
@@ -99,14 +114,13 @@ export const updateBusinessProfileTool = createTool({
     try {
       const { store, user } = resolved.context;
       const current = await loadState(store, user.id);
-      await store.set(user.id, {
-        ...current,
+      const next = advanceState(current, {
         profile,
         recommendations: [],
         selectedServiceIds: [],
         strategyBrief: null,
-        updatedAt: nowIso(),
       });
+      await store.set(user.id, next, current.revision);
       return { ok: true as const, profile, resetDerived: true as const };
     } catch (error) {
       return planErrorToToolError(error, "The business profile could not be saved. Check the profile fields and retry.");
@@ -144,14 +158,13 @@ export const saveDiagnosticsTool = createTool({
     try {
       const { store, user } = resolved.context;
       const current = await loadState(store, user.id);
-      await store.set(user.id, {
-        ...current,
+      const next = advanceState(current, {
         diagnostics,
         recommendations: [],
         selectedServiceIds: [],
         strategyBrief: null,
-        updatedAt: nowIso(),
       });
+      await store.set(user.id, next, current.revision);
       return { ok: true as const, diagnostics, resetDerived: true as const };
     } catch (error) {
       return planErrorToToolError(error, "The diagnostics could not be saved. Check the diagnostic fields and retry.");
@@ -194,13 +207,12 @@ export const recommendServicesTool = createTool({
           "No catalog service matched the saved diagnostics. Ask about missed enquiries, viewings or bookings, website questions, manual follow-up and reporting before trying again.",
         );
       }
-      await store.set(user.id, {
-        ...current,
+      const next = advanceState(current, {
         recommendations,
         selectedServiceIds: [],
         strategyBrief: null,
-        updatedAt: nowIso(),
       });
+      await store.set(user.id, next, current.revision);
       return { ok: true as const, recommendations, catalogOnly: true as const, undecided: true as const };
     } catch (error) {
       return planErrorToToolError(
@@ -260,7 +272,7 @@ async function runPlanWorkflow(
   profile: BusinessProfile,
   diagnostics: Diagnostics,
   selectedServiceIds: string[],
-  requestContext: RequestContext | undefined,
+  requestContext?: RequestContext,
 ): Promise<PlanResult> {
   const run = await strategyPlanWorkflow.createRun();
   const result = await run.start({
@@ -281,6 +293,7 @@ async function runPlanWorkflow(
 
 function workspaceFingerprint(state: StrategyWorkspaceState): string {
   return JSON.stringify({
+    revision: state.revision,
     profile: state.profile,
     diagnostics: state.diagnostics,
     recommendations: state.recommendations,
@@ -294,27 +307,31 @@ function workspaceFingerprint(state: StrategyWorkspaceState): string {
  * was built from. A concurrent profile/diagnostics save or another brief
  * generation yields `STALE_WORKSPACE` instead of overwriting newer state.
  */
+type CommitResult = { ok: true } | { ok: false; error: StrategyToolError };
+
 async function saveBriefDraft(
   store: StrategyWorkspaceStore,
   userId: string,
   before: StrategyWorkspaceState,
   plan: StrategyPlanOutput,
-): Promise<StrategyToolError | undefined> {
+): Promise<CommitResult> {
   const latest = await loadState(store, userId);
   if (workspaceFingerprint(latest) !== workspaceFingerprint(before)) {
-    return toolError(
-      "STALE_WORKSPACE",
-      "The workspace changed while the brief was being generated. Re-read the saved profile, diagnostics and recommendations, then ask the customer to confirm the selection again.",
-    );
+    return {
+      ok: false,
+      error: toolError(
+        "STALE_WORKSPACE",
+        "The workspace changed while the brief was being generated. Re-read the saved profile, diagnostics and recommendations, then ask the customer to confirm the selection again.",
+      ),
+    };
   }
-  await store.set(userId, {
-    ...latest,
+  const next = advanceState(latest, {
     recommendations: plan.recommendations,
     selectedServiceIds: plan.strategyBrief.selectedServiceIds,
     strategyBrief: plan.strategyBrief,
-    updatedAt: nowIso(),
   });
-  return undefined;
+  await store.set(userId, next, latest.revision);
+  return { ok: true };
 }
 
 /**
@@ -345,8 +362,8 @@ export const generateStrategyBriefTool = createTool({
         context?.requestContext,
       );
       if (!generated.ok) return generated.error;
-      const conflict = await saveBriefDraft(store, user.id, workspace.workspace.state, generated.plan);
-      if (conflict !== undefined) return conflict;
+      const commit = await saveBriefDraft(store, user.id, workspace.workspace.state, generated.plan);
+      if (!commit.ok) return commit.error;
       const { plan } = generated;
       return {
         ok: true as const,

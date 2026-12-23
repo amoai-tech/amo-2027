@@ -15,9 +15,13 @@
  *
  * Persistence seam: the store interface is Promise-friendly, so a Supabase (or
  * any other async) implementation can be injected on the request context under
- * `STRATEGY_STORE_KEY`. The default in-memory store is only used in
- * development/test; outside those environments a missing injected store fails
- * closed with `INTERNAL` instead of silently writing process-local data.
+ * `STRATEGY_STORE_KEY`. Writes use compare-and-set (`set(userId, state,
+ * expectedRevision)`): a store must reject the write with
+ * `StrategyWorkspaceConflictError` when the persisted revision differs, so two
+ * concurrent read-modify-write turns cannot overwrite each other. The default
+ * in-memory store is only used in development/test; outside those environments
+ * a missing injected store fails closed with `INTERNAL` instead of silently
+ * writing process-local data.
  */
 import {
   MASTRA_RESOURCE_ID_KEY,
@@ -30,10 +34,11 @@ import {
   diagnosticsSchema,
   isoDateTimeSchema,
   recommendationDraftListSchema,
+  revisionSchema,
   serviceIdSchema,
   strategyBriefSchema,
 } from "@/lib/contracts";
-import { toolError, type StrategyToolError } from "./errors";
+import { StrategyWorkspaceConflictError, toolError, type StrategyToolError } from "./errors";
 
 /** RequestContext key holding the server-verified user. */
 export const STRATEGY_USER_KEY = "user" as const;
@@ -57,6 +62,8 @@ export type StrategyRequestUser = z.infer<typeof strategyRequestUserSchema>;
  */
 export const strategyWorkspaceStateSchema = z
   .object({
+    /** Monotonic optimistic-concurrency revision; incremented on every write. */
+    revision: revisionSchema,
     profile: businessProfileSchema.nullable(),
     diagnostics: diagnosticsSchema.nullable(),
     /** Undecided proposals only (never `Recommendation` with a decision). */
@@ -72,6 +79,7 @@ export type StrategyWorkspaceState = z.infer<typeof strategyWorkspaceStateSchema
 
 export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
   return {
+    revision: 0,
     profile: null,
     diagnostics: null,
     recommendations: [],
@@ -85,10 +93,19 @@ export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
 export type MaybePromise<T> = T | Promise<T>;
 
 export interface StrategyWorkspaceStore {
-  /** Read the user's workspace; `undefined` means nothing is saved yet. */
-  get: (_userId: string) => MaybePromise<StrategyWorkspaceState | undefined>;
-  /** Replace the user's workspace. Implementations validate before storing. */
-  set: (_userId: string, state: StrategyWorkspaceState) => MaybePromise<void>;
+  /**
+   * Read the user's workspace (first argument: verified user id); `undefined`
+   * means nothing is saved yet.
+   */
+  get: (...args: [string]) => MaybePromise<StrategyWorkspaceState | undefined>;
+  /**
+   * Compare-and-set replace of the user's workspace (arguments: verified user
+   * id, next state, expected revision = the revision the writer read). A store
+   * must reject with `StrategyWorkspaceConflictError` when the persisted
+   * revision differs from `expectedRevision`; a durable store should do this
+   * atomically (for example `UPDATE ... WHERE revision = expectedRevision`).
+   */
+  set: (...args: [string, StrategyWorkspaceState, number]) => MaybePromise<void>;
 }
 
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
@@ -108,9 +125,18 @@ export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
     return state === undefined ? undefined : cloneState(state);
   }
 
-  set(userId: string, state: StrategyWorkspaceState): void {
-    // Same contract schemas as the tools: invalid state never enters the store.
-    this.states.set(userId, cloneState(strategyWorkspaceStateSchema.parse(state)));
+  set(userId: string, state: StrategyWorkspaceState, expectedRevision: number): void {
+    const current = this.states.get(userId);
+    if ((current?.revision ?? 0) !== expectedRevision) {
+      throw new StrategyWorkspaceConflictError();
+    }
+    // Same contract schemas as the tools: invalid state never enters the store,
+    // and the stored revision always advances by exactly one.
+    const next = strategyWorkspaceStateSchema.parse({
+      ...state,
+      revision: expectedRevision + 1,
+    });
+    this.states.set(userId, cloneState(next));
   }
 }
 

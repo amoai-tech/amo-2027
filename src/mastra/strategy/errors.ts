@@ -46,6 +46,19 @@ export function toolError(code: StrategyErrorCode, message: string): StrategyToo
 }
 
 /**
+ * Thrown by a workspace store when a compare-and-set write loses a race: the
+ * persisted revision no longer matches the revision the writer read. The tool
+ * layer maps it to the safe `STALE_WORKSPACE` error instead of overwriting
+ * newer state.
+ */
+export class StrategyWorkspaceConflictError extends Error {
+  constructor(message = "The strategy workspace changed while it was being saved.") {
+    super(message);
+    this.name = "StrategyWorkspaceConflictError";
+  }
+}
+
+/**
  * Domain error raised by the deterministic catalog functions. The tool layer
  * maps it to `toolError`; the workflow step lets it fail the run so a bad
  * selection can never produce a persisted brief.

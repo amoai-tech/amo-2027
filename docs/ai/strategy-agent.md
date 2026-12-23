@@ -15,7 +15,7 @@ deployment was exercised. Auth/RLS are intentionally **not** on this branch; see
 | `src/mastra/strategy/plan.ts` | Deterministic phased roadmap builder (`buildRoadmap`), phase config and `generateStrategyPlan`; Map-based phase lookup. |
 | `src/mastra/strategy/brief.ts` | Draft strategy-brief assembler (`assembleStrategyBrief`) with readiness/risk/scope/prerequisite helpers. |
 | `src/mastra/strategy/types.ts`, `utils.ts`, `index.ts` | Shared catalog types, pure text/UUID helpers and explicit domain barrel. |
-| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, Promise-friendly per-user workspace store (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (profile, diagnostics, undecided proposals, selected ids, draft brief). Missing store fails closed outside development/test. |
+| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, Promise-friendly per-user workspace store with optimistic concurrency (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (`revision`, profile, diagnostics, undecided proposals, selected ids, draft brief). Missing store fails closed outside development/test. |
 | `src/mastra/strategy/errors.ts` | Small typed safe-error envelope and `StrategyPlanError` used by the tools/workflow. |
 | `src/mastra/tools/strategy-tool-schemas.ts` | Strict Zod input/output schemas for the six strategy tools. |
 | `src/mastra/tools/strategy-tools.ts` | Six strict-Zod tools: `getBusinessProfile`, `updateBusinessProfile`, `getServiceCatalog`, `saveDiagnostics`, `recommendServices`, `generateStrategyBrief`. |
@@ -23,7 +23,7 @@ deployment was exercised. Auth/RLS are intentionally **not** on this branch; see
 | `src/mastra/agents/strategy-agent.ts` | The single `amo-strategy-agent` (id `amo-strategy-agent`) using `createLanguageModel`/`COPILOTKIT_AGENT_MODEL`, real-estate journey instructions, and the tool set. `createStrategyAgent({ model })` is the offline-test seam. |
 | `src/mastra/index.ts` | Registers `agents["amo-strategy-agent"]` and `workflows["amo-strategy-plan"]`. `agents.default` remains the demo weather agent. |
 | `src/agent.ts` | Backward-compatible `createLocalAgents({ requestContext?, resourceId? })` so the lead can mount per-request user context without changing the demo default. |
-| `tests/strategy-agent*.test.mts` + `tests/fixtures/strategy/helpers.mts` | 24 offline tests across four files (Mastra/AI SDK mock models only, `fetch` disabled): agent identity/mocks, tool identity/validation, brief/roadmap/invalidation, ranking/workflow/store seam. |
+| `tests/strategy-agent*.test.mts` + `tests/fixtures/strategy/helpers.mts` | 25 offline tests across four files (Mastra/AI SDK mock models only, `fetch` disabled): agent identity/mocks, tool identity/validation, brief/roadmap/invalidation, ranking/workflow/CAS-store seam. |
 
 Not changed: `src/app/api/copilotkit/**`, `src/lib/managed-chat-guard.ts`, `src/lib/auth/**`,
 `src/proxy.ts`, auth pages, `src/lib/contracts/**`, the demo weather agent, `package.json`
@@ -130,9 +130,9 @@ supplies the current clock; tests supply a fixed one.
 
 ### Tests
 
-24 tests across `tests/strategy-agent.test.mts` (7), `tests/strategy-agent-tools.test.mts`
+25 tests across `tests/strategy-agent.test.mts` (7), `tests/strategy-agent-tools.test.mts`
 (5), `tests/strategy-agent-roadmap.test.mts` (4), `tests/strategy-agent-plan.test.mts`
-(8); models are `MockLanguageModelV3` and Mastra's `createMockModel` V2, the store is
+(9); models are `MockLanguageModelV3` and Mastra's `createMockModel` V2, the store is
 in-memory or an injected async fake, and `globalThis.fetch` throws so any network attempt
 fails:
 
@@ -159,8 +159,10 @@ fails:
 - word-boundary keyword checks (commission/Facebook/webinar/leadership lookalikes do not
   trigger WhatsApp, appointment, website or dashboard signals);
 - async (Promise-based) store end-to-end through the tools; a concurrent workspace edit
-  during generation returns `STALE_WORKSPACE` and writes nothing; a missing store returns
-  `INTERNAL` outside development/test while development keeps the ephemeral default;
+  during generation returns `STALE_WORKSPACE` and writes nothing; `recommendServices` uses
+  compare-and-set and returns `STALE_WORKSPACE` when diagnostics change mid-write; a
+  missing store returns `INTERNAL` outside development/test while development keeps the
+  ephemeral default;
 - agent executes `getBusinessProfile` with the verified RequestContext user (mock model
   sees that user's profile; user B sees none); a text-only turn also works with Mastra's
   `createMockModel` V2;
@@ -186,9 +188,16 @@ Behaviour-preserving hardening applied after the first PR #11 head (`3f56856`):
   non-null assertions by returning the already-validated inputs.
 - Async tool/workflow functions now await real work (async-capable store); the catalog
   tool and workflow steps that need no I/O return Promises without being declared `async`.
-- Addressed the four open Autosana threads: lost-update protection (`STALE_WORKSPACE`
+- Addressed the open Autosana threads: lost-update protection (`STALE_WORKSPACE`
   commit check), Promise-friendly store seam, word-boundary keyword matching (false
   positives), and fail-closed missing-store behaviour outside development/test.
+- Follow-up on the read-modify-write thread: every writer now uses `revision` +
+  compare-and-set `store.set(userId, state, expectedRevision)`, so races on
+  `recommendServices` / profile / diagnostics cannot overwrite newer state either;
+  `StrategyWorkspaceConflictError` maps to `STALE_WORKSPACE`.
+- Removed the dynamic `RegExp` constructor from keyword matching (char-boundary scan),
+  and replaced union types that confused the static analyzer with object results /
+  optional parameters.
 
 ## Integration notes for the lead
 
@@ -240,13 +249,17 @@ Recommended wiring (lead-owned):
 5. **Workspace persistence:** `StrategyWorkspaceStore.get`/`set` are Promise-friendly
    (`MaybePromise`), so a Supabase-backed async store can be injected under
    `"amo.strategyStore"` (or via `createStrategyRequestContext({ store })`) with no tool
-   or workflow changes. The in-memory store is synchronous and remains the
-   development/test default; **outside development/test a missing injected store fails
-   closed with `INTERNAL`** instead of silently writing process-local memory. In
-   Preview/Production the route must pass a durable, owner-scoped store. Recommendation
-   drafts and the strategy brief are wizard suggestions, not accepted answers; write
-   them through the existing wizard suggestion channel and let the save/review/approve
-   RPCs remain the only path to an approved project.
+   or workflow changes. `set(userId, state, expectedRevision)` is a compare-and-set:
+   the Supabase implementation should update only where the stored `revision` equals
+   `expectedRevision` and throw `StrategyWorkspaceConflictError` when no row matches
+   (the tools map that to `STALE_WORKSPACE`). The in-memory store is synchronous and
+   implements the same CAS; it remains the development/test default. **Outside
+   development/test a missing injected store fails closed with `INTERNAL`** instead of
+   silently writing process-local memory. In Preview/Production the route must pass a
+   durable, owner-scoped store. Recommendation drafts and the strategy brief are wizard
+   suggestions, not accepted answers; write them through the existing wizard suggestion
+   channel and let the save/review/approve RPCs remain the only path to an approved
+   project.
 
 ### Selecting the agent
 
@@ -292,6 +305,6 @@ closed otherwise. No Supabase or network configuration was added.
 - `npm ci` — clean install of the pinned tree (Mastra core 1.91.0, memory 1.45.0, libsql
   1.35.1, client-js 1.66.1, mastra 1.44.1, zod 4.6.7).
 - `npx tsc --noEmit` — pass.
-- `npm test` — **61/61** pass (existing 37 + 24 new strategy tests).
+- `npm test` — **102/102** pass (post-main-merge suite: 77 existing + 25 strategy tests).
 - `npm run build` — pass (see commit report for the exact log summary).
 - No live inference, network model call, database, deployment, push or Linear update.

@@ -43,6 +43,7 @@ export type {
 } from "./state";
 export {
   StrategyPlanError,
+  StrategyWorkspaceConflictError,
   strategyErrorCodeSchema,
   strategyToolErrorSchema,
   toolError,
