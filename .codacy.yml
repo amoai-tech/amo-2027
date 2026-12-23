@@ -5,9 +5,8 @@
 exclude_paths:
   - "scripts/audit-delta.mjs"
 
-# Preserve pinned upstream changelogs; exclude only Markdownlint on these files.
+# Preserve pinned upstream skills; exclude vendored content from Markdownlint only.
 engines:
   markdownlint:
     exclude_paths:
-      - ".agents/skills/supabase/CHANGELOG.md"
-      - ".agents/skills/supabase-postgres-best-practices/CHANGELOG.md"
+      - ".agents/skills/**"
