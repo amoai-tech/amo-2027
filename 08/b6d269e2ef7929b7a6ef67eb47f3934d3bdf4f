@@ -1,0 +1,21 @@
+tests/amo-dashboard.test.mts
+  s_0a6a2d89cf12bd::t_ef588ec7fa1b75 31-32,52-53,55-59,62,135,264-265,282,284-285,292-293,300,311-316,319,432,452-476
+tests/amo-wizard-state.test.mts
+  s_0a6a2d89cf12bd::t_a77dbcec62e996 31,34,43-56,59,65,137-139,142,473-474,498,529,540,567,569,572,574,577,579,613-614,623-685
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08b6d269e2ef7929b7a6ef67eb47f3934d3bdf4f",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
