@@ -1,0 +1,137 @@
+.codacy.yml
+  s_0a6a2d89cf12bd::t_255e52a5350861 4-5,8
+.env.example
+  s_0a6a2d89cf12bd::t_4ab2a97cc1bc18 22,28-35,38-39,41-45,47-51
+docs/auth.md
+  s_0a6a2d89cf12bd::t_e1f0b91d8482e7 1-280
+docs/development/data-model.md
+  s_0a6a2d89cf12bd::t_da47a31903c60e 1-374
+docs/development/database.md
+  s_0a6a2d89cf12bd::t_e4dff518402f99 1,3-7,23-29,35,62,67,69,159-171,174-180,183-184,211,223-230,358-401,418-440
+package-lock.json
+  s_0a6a2d89cf12bd::t_6f3acc8370afa2 24-25,6768-6914,11880-11888
+package.json
+  s_0a6a2d89cf12bd::t_d9c6459990c692 18,38-39
+scripts/verify-auth-local.mts
+  s_0a6a2d89cf12bd::t_84199886ef6848 1-757
+src/app/_components/protected-shell.tsx
+  s_0a6a2d89cf12bd::t_441fe59747ca3b 1-58
+src/app/app/page.tsx
+  s_0a6a2d89cf12bd::t_cdc79b11b97e0e 1-60
+src/app/auth/_components/auth-forms.tsx
+  s_0a6a2d89cf12bd::t_cc7c1bb1313df1 1-150
+src/app/auth/_components/auth-shell.tsx
+  s_0a6a2d89cf12bd::t_b54432f70484a5 1-82
+src/app/auth/_components/email-request-form.tsx
+  s_0a6a2d89cf12bd::t_2f9039a680fb3f 1-77
+src/app/auth/actions/forgot-password/route.ts
+  s_0a6a2d89cf12bd::t_976c031d8998c1 1-76
+src/app/auth/actions/resend-confirmation/route.ts
+  s_0a6a2d89cf12bd::t_1791d85d4547cb 1-69
+src/app/auth/actions/reset-password/route.ts
+  s_0a6a2d89cf12bd::t_e7fa903389c6ef 1-85
+src/app/auth/actions/sign-in/route.ts
+  s_0a6a2d89cf12bd::t_26a4a88d682ab4 1-69
+src/app/auth/actions/sign-out/route.ts
+  s_0a6a2d89cf12bd::t_7cd1455abd48ce 1-28
+src/app/auth/actions/sign-up/route.ts
+  s_0a6a2d89cf12bd::t_2fa8e6f664232d 1-70
+src/app/auth/auth-code-error/page.tsx
+  s_0a6a2d89cf12bd::t_49806057d90f31 1-67
+src/app/auth/confirm/route.ts
+  s_0a6a2d89cf12bd::t_2ec4a29526f2f7 1-93
+src/app/auth/forgot-password/page.tsx
+  s_0a6a2d89cf12bd::t_ca92a6c1d003e0 1-37
+src/app/auth/page.tsx
+  s_0a6a2d89cf12bd::t_13797551c9ae80 1-70
+src/app/auth/resend-confirmation/page.tsx
+  s_0a6a2d89cf12bd::t_7f41f7cef62a66 1-37
+src/app/auth/reset-password/page.tsx
+  s_0a6a2d89cf12bd::t_0bad6a320c0512 1-118
+src/components/amo-wizard/amo-ui.tsx
+  s_fb75f960787bba::t_e4c8bcce23c83f 169-181,185-186,189,223-227
+src/components/amo-wizard/wizard-app.tsx
+  s_fb75f960787bba::t_df11a11f2b0462 18,20,24,27,34-62,70,76,78-86,89,99,111,119,121-122,124,137
+src/components/amo-wizard/wizard-approved.tsx
+  s_fb75f960787bba::t_34449058b44d08 17-41,49,59,63,77,80
+src/lib/auth/errors.ts
+  s_0a6a2d89cf12bd::t_4e95397b9c58a7 1-27
+src/lib/auth/http.ts
+  s_0a6a2d89cf12bd::t_4969734cb70cb0 1-98
+src/lib/auth/messages.ts
+  s_0a6a2d89cf12bd::t_111874d1e0f93a 1-57
+src/lib/auth/redirect.ts
+  s_0a6a2d89cf12bd::t_89d328e64db93f 1-106
+src/lib/auth/require-user.ts
+  s_0a6a2d89cf12bd::t_a33b8f09792efa 1-107
+src/lib/auth/responses.ts
+  s_0a6a2d89cf12bd::t_71e834700796cc 1-49
+src/lib/auth/session.ts
+  s_0a6a2d89cf12bd::t_76c669fe0ab91b 1-142
+src/lib/supabase/client.ts
+  s_0a6a2d89cf12bd::t_71e9c596db135b 1-17
+src/lib/supabase/config.ts
+  s_0a6a2d89cf12bd::t_a5d3cff43fad47 1-51
+src/lib/supabase/database.types.ts
+  s_0a6a2d89cf12bd::t_5b2265308e1218 8-102
+src/lib/supabase/proxy.ts
+  s_0a6a2d89cf12bd::t_7e9cf32d8b1e7e 1-123
+src/lib/supabase/server.ts
+  s_0a6a2d89cf12bd::t_1a1a162f375da2 1-37
+src/proxy.ts
+  s_0a6a2d89cf12bd::t_3a3ed38d4ee4ea 1-21
+supabase/README.md
+  s_0a6a2d89cf12bd::t_8ec90085a47556 14,19-21
+supabase/config.jsonc
+  s_0a6a2d89cf12bd::t_dde571747ada9f 272-276
+supabase/migrations/20261223000002_core_schema_and_rls.sql
+  s_0a6a2d89cf12bd::t_494d197d88a1c2 1-617
+supabase/tests/project_tasks_rls_test.sql
+  s_0a6a2d89cf12bd::t_f1fd3852926730 1-183
+supabase/tests/projects_rls_test.sql
+  s_0a6a2d89cf12bd::t_078373bcabf689 1-152
+supabase/tests/roadmap_phases_rls_test.sql
+  s_0a6a2d89cf12bd::t_17230225bd0982 1-133
+supabase/tests/schema_test.sql
+  s_0a6a2d89cf12bd::t_7820672e209e84 1-467
+supabase/tests/wizard_answers_rls_test.sql
+  s_0a6a2d89cf12bd::t_d9ca17ccf1e9f4 1-177
+supabase/tests/wizard_sessions_rls_test.sql
+  s_0a6a2d89cf12bd::t_55238c7f5ac631 1-246
+tests/auth-boundaries.test.mts
+  s_0a6a2d89cf12bd::t_6936f27d61cf98 1-140
+tests/auth-errors.test.mts
+  s_0a6a2d89cf12bd::t_bfa8b1dcfc95b7 1-48
+tests/auth-http.test.mts
+  s_0a6a2d89cf12bd::t_7df4d3d89fa969 1-120
+tests/auth-messages.test.mts
+  s_0a6a2d89cf12bd::t_68bd214b5d0fac 1-39
+tests/auth-redirect.test.mts
+  s_0a6a2d89cf12bd::t_7cd5ecba2718b0 1-134
+tests/auth-session.test.mts
+  s_0a6a2d89cf12bd::t_3cfe3ec5f7cb81 1-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6999802aa900ffcc6d34113cca5089e36f6c7cbd",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    },
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
