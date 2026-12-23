@@ -1,0 +1,22 @@
+.github/workflows/ci.yml
+  h_3704a4357ee52f 75-78,86-87,93-96
+scripts/audit-delta.mjs
+  h_3704a4357ee52f 2-3,7-74,80-82,84-103,107-110,113-115,117,120,122-132
+scripts/start-standalone.mjs
+  h_3704a4357ee52f 1,37-60,62
+tests/audit-delta.test.mts
+  h_3704a4357ee52f 1-110
+tests/start-standalone.test.mts
+  h_3704a4357ee52f 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f92b44d413d5d6a8c0761e5fc5d204d571ff68d",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
