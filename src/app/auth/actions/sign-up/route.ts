@@ -59,7 +59,9 @@ export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) return redirectToAuthError(request, "not_configured", next);
   const input = readSignUpInput(form);
   const invalid = signUpError(input);
-  if (invalid || !input.email || !input.password) return redirectToAuthError(request, invalid ?? "invalid_input", next);
+  if (invalid !== null) return redirectToAuthError(request, invalid, next);
+  if (input.email === null) return redirectToAuthError(request, "invalid_input", next);
+  if (input.password === null) return redirectToAuthError(request, "invalid_input", next);
   try {
     return await submitSignUp(request, next, input.email, input.password);
   } catch {

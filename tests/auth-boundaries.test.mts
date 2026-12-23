@@ -96,3 +96,45 @@ test("browser client only imports the browser-safe Supabase helper", () => {
   assert.match(client, /requireSupabaseEnv/);
   assert.doesNotMatch(client, /createServerClient|@\/lib\/supabase\/server/);
 });
+
+test("password reset requires a recovery/OTP AMR claim before updateUser", () => {
+  const requireUser = read("src/lib/auth/require-user.ts");
+  assert.match(requireUser, /hasRecoveryOrOtpAmr\(/);
+  assert.match(requireUser, /getRecoverySession\(/);
+
+  for (const file of [
+    "src/app/auth/actions/reset-password/route.ts",
+    "src/app/auth/reset-password/page.tsx",
+  ]) {
+    const content = read(file);
+    assert.match(content, /getRecoverySession\(/, file);
+    assert.doesNotMatch(content, /getVerifiedUser\(/, file);
+  }
+
+  const resetRoute = read("src/app/auth/actions/reset-password/route.ts");
+  const gateIndex = resetRoute.indexOf("getRecoverySession()");
+  const updateIndex = resetRoute.indexOf("updateUser(");
+  assert.ok(gateIndex !== -1 && updateIndex !== -1, "reset route must gate and update");
+  assert.ok(gateIndex < updateIndex, "recovery/OTP gate must run before updateUser");
+});
+
+test("unconfirmed-email sign-in uses the mapped code and exposes a resend path", () => {
+  const signIn = read("src/app/auth/actions/sign-in/route.ts");
+  assert.match(signIn, /mapSignInError\(/);
+  assert.doesNotMatch(signIn, /"invalid_credentials"/);
+
+  const authPage = read("src/app/auth/page.tsx");
+  assert.match(authPage, /\/auth\/resend-confirmation/);
+  assert.match(authPage, /email_not_confirmed/);
+
+  const resendPage = read("src/app/auth/resend-confirmation/page.tsx");
+  assert.match(resendPage, /\/auth\/actions\/resend-confirmation/);
+  const resendRoute = read("src/app/auth/actions/resend-confirmation/route.ts");
+  assert.match(resendRoute, /auth\.resend\(/);
+  assert.match(resendRoute, /type: "signup"/);
+});
+
+test("local Supabase config enables secure_password_change for password updates", () => {
+  const config = read("supabase/config.jsonc");
+  assert.match(config, /"secure_password_change": true/);
+});

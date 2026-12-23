@@ -13,7 +13,7 @@ import {
   authErrorPagePath,
   safeNextPath,
 } from "@/lib/auth/redirect";
-import { getVerifiedUser } from "@/lib/auth/require-user";
+import { getRecoverySession } from "@/lib/auth/require-user";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
@@ -51,12 +51,14 @@ export default async function ResetPasswordPage({
     );
   }
 
-  // A recovery link establishes a session in /auth/confirm. Without that
-  // session there is nothing to update; send the user to the public error page.
-  const user = await getVerifiedUser();
-  if (!user) {
-    redirect(authErrorPagePath("recovery_session_missing"));
+  // A recovery link establishes an OTP/recovery session in /auth/confirm. A
+  // normal password session (or no session at all) cannot use this page; both
+  // cases go to the public error page with a specific reason.
+  const recovery = await getRecoverySession();
+  if (!recovery.ok) {
+    redirect(authErrorPagePath(recovery.reason));
   }
+  const user = recovery.user;
 
   return (
     <AuthShell

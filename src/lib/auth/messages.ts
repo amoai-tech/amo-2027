@@ -9,6 +9,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_password: "Use a password with at least 6 characters.",
   password_mismatch: "The passwords do not match.",
   invalid_credentials: "Invalid email or password.",
+  email_not_confirmed:
+    "Your email address is not confirmed yet. Check your inbox for the confirmation link, or request a new one.",
   signup_failed:
     "We could not create your account. Try signing in or resetting your password.",
   rate_limited: "Too many attempts. Wait a moment and try again.",
@@ -45,6 +47,8 @@ export function authErrorPageMessage(reason: unknown): string {
       return "This link is invalid, expired, or has already been used. Request a new link and try again.";
     case "recovery_session_missing":
       return "Your password reset session is missing or has expired. Request a new reset link and try again.";
+    case "recovery_required":
+      return "Changing your password requires a fresh password reset link. Request a reset link and use it to choose a new password.";
     case "not_configured":
       return "Authentication is not configured for this environment.";
     default:

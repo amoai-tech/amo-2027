@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  hasRecoveryOrOtpAmr,
   isProtectedPathname,
+  RECOVERY_AMR_METHODS,
   userFromClaims,
 } from "../src/lib/auth/session.ts";
 
@@ -118,5 +120,40 @@ test("isProtectedPathname does not match public or lookalike routes", () => {
     "https://evil.example/app",
   ]) {
     assert.equal(isProtectedPathname(pathname), false, pathname);
+  }
+});
+
+test("recovery/OTP amr is accepted for password changes", () => {
+  assert.deepEqual([...RECOVERY_AMR_METHODS], ["otp", "recovery"]);
+  for (const amr of [
+    [{ method: "otp", timestamp: 1 }],
+    [{ method: "recovery", timestamp: 1 }],
+    [
+      { method: "password", timestamp: 1 },
+      { method: "otp", timestamp: 2 },
+    ],
+  ]) {
+    assert.equal(hasRecoveryOrOtpAmr({ amr }), true, JSON.stringify(amr));
+  }
+});
+
+test("password-only, missing and malformed amr claims fail closed", () => {
+  for (const claims of [
+    { amr: [{ method: "password", timestamp: 1 }] },
+    { amr: [{ method: "oauth", timestamp: 1 }] },
+    { amr: [{ method: "openid", timestamp: 1 }] },
+    { amr: [] },
+    { amr: [null] },
+    { amr: [{ method: 42 }] },
+    { amr: "otp" },
+    {},
+    { amr: undefined },
+    { amr: [{ timestamp: 1 }] },
+    null,
+    undefined,
+    "otp",
+    ["otp"],
+  ]) {
+    assert.equal(hasRecoveryOrOtpAmr(claims), false, JSON.stringify(claims));
   }
 });

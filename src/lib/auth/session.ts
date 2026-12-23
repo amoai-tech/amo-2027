@@ -13,6 +13,14 @@ export type AuthUser = {
   email: string | null;
 };
 
+/**
+ * Authentication methods that prove a recent one-time-code / recovery
+ * reauthentication. A normal password sign-in records `{ method: "password" }`
+ * in `amr`; only recovery and email-OTP flows may change a password through
+ * the reset route.
+ */
+export const RECOVERY_AMR_METHODS = ["otp", "recovery"] as const;
+
 function normalizePathname(pathname: string): string | null {
   if (typeof pathname !== "string" || !pathname.startsWith("/")) {
     return null;
@@ -81,4 +89,37 @@ export function userFromClaims(
         ? record.email
         : null,
   };
+}
+
+/**
+ * True when verified claims contain a recovery or OTP entry in the `amr`
+ * (authentication methods) claim. Supabase sets `amr` to an array such as
+ * `[{ method: "otp", timestamp: 1798... }]` after a recovery link is verified,
+ * and `[{ method: "password", ... }]` for a normal password sign-in.
+ *
+ * The reset-password page and route require this so a stolen cookie or an
+ * unattended signed-in browser cannot change the password without
+ * reauthenticating. Missing, malformed or password-only `amr` claims fail
+ * closed.
+ */
+export function hasRecoveryOrOtpAmr(claims: unknown): boolean {
+  if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
+    return false;
+  }
+
+  const amr = (claims as Record<string, unknown>).amr;
+  if (!Array.isArray(amr)) {
+    return false;
+  }
+
+  return amr.some((entry) => {
+    if (typeof entry !== "object" || entry === null) {
+      return false;
+    }
+    const method = (entry as Record<string, unknown>).method;
+    return (
+      typeof method === "string" &&
+      (RECOVERY_AMR_METHODS as readonly string[]).includes(method)
+    );
+  });
 }

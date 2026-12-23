@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { mapSignInError } from "@/lib/auth/errors";
 import {
   isSameOriginRequest,
   isValidEmail,
@@ -55,9 +56,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) {
-      // Keep the response generic; do not reveal whether the email exists.
-      const code = error.status === 429 ? "rate_limited" : "invalid_credentials";
-      return redirectToAuthError(request, code, next);
+      // Generic for unknown credentials; `email_not_confirmed` gets its own
+      // notice (and resend link) because it only appears after a correct
+      // password, so it does not reveal whether the account exists.
+      return redirectToAuthError(request, mapSignInError(error), next);
     }
   } catch {
     return redirectToAuthError(request, "unknown", next);

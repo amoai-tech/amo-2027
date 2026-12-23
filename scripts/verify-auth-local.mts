@@ -8,9 +8,12 @@
  *   - session refresh through the proxy (expired session cookie -> new tokens)
  *   - sign-out clears cookies, revokes the refresh token and blocks replay
  *   - rejected external/encoded `next` values (sign-up, sign-in, /auth, confirm)
+ *   - a normal password session cannot use /auth/reset-password; only a
+ *     recovery/OTP (`amr`) session can change the password
  *   - Mailpit recovery link -> /auth/confirm -> /auth/reset-password -> new login
  *   - token_hash + verifyOtp confirmation path (via local admin generateLink)
- *   - /api/copilotkit keeps its fail-closed non-development 503 guard
+ *   - public resend-confirmation page is reachable
+ *   - /api/copilotkit keeps its existing fail-closed non-development 503 guard
  *
  * SAFETY: refuses any non-loopback Supabase/app URL. Uses the local secret key
  * only from the environment (SUPABASE_SECRET_KEY, see .env.local) for admin
@@ -310,6 +313,22 @@ async function adminUserByEmail(email: string): Promise<{ id: string } | null> {
   return user ? { id: user.id } : null;
 }
 
+function jwtPayload(token: string): Record<string, unknown> {
+  const encoded = token.split(".")[1];
+  assert.ok(encoded, "access token is not a JWT");
+  return JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Record<string, unknown>;
+}
+
+function amrHasRecoveryOrOtp(claims: Record<string, unknown>): boolean {
+  const amr = claims.amr;
+  if (!Array.isArray(amr)) return false;
+  return amr.some((entry) => {
+    if (entry === null || typeof entry !== "object") return false;
+    const method = (entry as Record<string, unknown>).method;
+    return method === "otp" || method === "recovery";
+  });
+}
+
 // --- Test steps ---
 
 let passed = 0;
@@ -340,20 +359,28 @@ async function main(): Promise<void> {
   console.log(`Synthetic users: ${emailA} (A), ${emailB} (B)`);
   usedEmails.push(emailA, emailB);
 
-  await step("anonymous /app and /wizard redirect to /auth with a safe next", async () => {
+  await step("anonymous /app, /wizard and reset-password redirect safely", async () => {
     const anonymous = new CookieJar();
     const app = await appFetch(anonymous, "/app");
     assertRedirectsToAuth(app, "/app");
     const wizard = await appFetch(anonymous, "/wizard?step=2");
     assertRedirectsToAuth(wizard, "/wizard?step=2");
+
+    const reset = await appFetch(anonymous, "/auth/reset-password");
+    assert.equal(reset.status, 307, `anonymous reset page status ${reset.status}`);
+    const resetLocation = locationOf(reset);
+    assert.equal(resetLocation.pathname, "/auth/auth-code-error");
+    assert.equal(resetLocation.searchParams.get("reason"), "recovery_session_missing");
   });
 
-  await step("public / and /auth remain reachable", async () => {
+  await step("public /, /auth, forgot-password and resend-confirmation remain reachable", async () => {
     const anonymous = new CookieJar();
     await expectPage(anonymous, "/", 200);
     const auth = await expectPage(anonymous, "/auth", 200, "Sign in to AMO 2027");
     assert.ok(auth.includes('action="/auth/actions/sign-in"'));
     assert.ok(auth.includes('action="/auth/actions/sign-up"'));
+    await expectPage(anonymous, "/auth/forgot-password", 200, "Reset your password");
+    await expectPage(anonymous, "/auth/resend-confirmation", 200, "Resend confirmation email");
   });
 
   await step("synthetic A signs up; external next is rejected; /app and /wizard are reachable", async () => {
@@ -515,6 +542,54 @@ async function main(): Promise<void> {
     await expectPage(jarA, "/app", 200, emailA);
   });
 
+  await step("a normal password session cannot change the password (recovery/OTP AMR required)", async () => {
+    assert.ok(sessionA, "expected A to be signed in with a password session");
+    const normalClaims = jwtPayload(sessionA.access_token);
+    assert.equal(
+      amrHasRecoveryOrOtp(normalClaims),
+      false,
+      "password sign-in must not carry a recovery/OTP amr claim",
+    );
+
+    const page = await appFetch(jarA, "/auth/reset-password");
+    assert.equal(page.status, 307, `normal-session reset page status ${page.status}`);
+    const pageLocation = locationOf(page);
+    assert.equal(pageLocation.pathname, "/auth/auth-code-error");
+    assert.equal(pageLocation.searchParams.get("reason"), "recovery_required");
+
+    const attackerPassword = `Attacker-${runId}-Pass!`;
+    const blocked = await postForm(jarA, "/auth/actions/reset-password", {
+      password: attackerPassword,
+      confirm_password: attackerPassword,
+      next: "/app",
+    });
+    assert.equal(blocked.status, 303, `blocked reset status ${blocked.status}`);
+    const blockedLocation = locationOf(blocked);
+    assert.equal(blockedLocation.pathname, "/auth/auth-code-error");
+    assert.equal(blockedLocation.searchParams.get("reason"), "recovery_required");
+    // The normal session is still valid and the password was not changed.
+    await expectPage(jarA, "/app", 200, emailA);
+
+    const attackerJar = new CookieJar();
+    const attackerLogin = await postForm(attackerJar, "/auth/actions/sign-in", {
+      email: emailA,
+      password: attackerPassword,
+      next: "/app",
+    });
+    assert.equal(attackerLogin.status, 303);
+    assert.equal(locationOf(attackerLogin).searchParams.get("error"), "invalid_credentials");
+    await expectNoSession(attackerJar);
+
+    const realJar = new CookieJar();
+    const realLogin = await postForm(realJar, "/auth/actions/sign-in", {
+      email: emailA,
+      password: passwordA,
+      next: "/app",
+    });
+    assert.equal(realLogin.status, 303);
+    assert.equal(locationOf(realLogin).pathname, "/app");
+  });
+
   await step("forgot-password -> Mailpit link -> /auth/confirm -> /auth/reset-password -> new password", async () => {
     // Start from a clean anonymous jar for the recovery browser session.
     const forgot = await postForm(jarRecovery, "/auth/actions/forgot-password", {
@@ -546,7 +621,13 @@ async function main(): Promise<void> {
     assert.equal(confirm.status, 303, `confirm status ${confirm.status}`);
     const resetLocation = locationOf(confirm);
     assert.equal(resetLocation.pathname, "/auth/reset-password");
-    assert.ok(readSession(jarRecovery), "confirm did not establish a recovery session");
+    const recoverySession = readSession(jarRecovery);
+    assert.ok(recoverySession, "confirm did not establish a recovery session");
+    const recoveryClaims = jwtPayload(recoverySession.access_token);
+    assert.ok(
+      amrHasRecoveryOrOtp(recoveryClaims),
+      `recovery session is missing an otp/recovery amr claim: ${JSON.stringify(recoveryClaims.amr)}`,
+    );
 
     await expectPage(jarRecovery, "/auth/reset-password", 200, "Choose a new password");
     const reset = await postForm(jarRecovery, "/auth/actions/reset-password", {
@@ -604,6 +685,11 @@ async function main(): Promise<void> {
     const tokenHashSession = readSession(jarTokenHash);
     assert.ok(tokenHashSession, "verifyOtp did not establish a session");
     assert.equal(tokenHashSession.user.id, sessionB?.user.id);
+    const tokenHashClaims = jwtPayload(tokenHashSession.access_token);
+    assert.ok(
+      amrHasRecoveryOrOtp(tokenHashClaims),
+      `verifyOtp session is missing an otp/recovery amr claim: ${JSON.stringify(tokenHashClaims.amr)}`,
+    );
     await expectPage(jarTokenHash, "/auth/reset-password", 200, "Choose a new password");
     await postForm(jarTokenHash, "/auth/actions/sign-out", {});
   });

@@ -32,6 +32,7 @@ test("notices map to fixed messages and unknown notices are ignored", () => {
 test("error page reasons map to fixed messages", () => {
   assert.match(authErrorPageMessage("link_expired"), /invalid, expired/i);
   assert.match(authErrorPageMessage("recovery_session_missing"), /session is missing or has expired/i);
+  assert.match(authErrorPageMessage("recovery_required"), /password reset link/i);
   assert.match(authErrorPageMessage("not_configured"), /not configured/i);
   assert.match(authErrorPageMessage("https://evil.example"), /could not complete sign-in/i);
   assert.match(authErrorPageMessage(undefined), /could not complete sign-in/i);

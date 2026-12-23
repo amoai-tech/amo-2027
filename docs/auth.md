@@ -31,22 +31,25 @@ test (`tests/auth-boundaries.test.mts`) fails if one is added.
 | `src/lib/supabase/server.ts` | Per-request server client (`createServerClient` + `next/headers` cookies) |
 | `src/lib/supabase/proxy.ts` | `updateSession`: `getClaims()` refresh, `/app` + `/wizard` gate, safe redirects, cookie/cache-header propagation |
 | `src/proxy.ts` | Next.js 16 Proxy entry point + matcher (excludes `_next/static`, `_next/image`, static assets) |
-| `src/lib/auth/require-user.ts` | `getVerifiedUser()` / `requireUser()`: `getClaims()` then `getUser()` confirmation |
+| `src/lib/auth/require-user.ts` | `getVerifiedSession()` / `getVerifiedUser()` / `requireUser()`: `getClaims()` then `getUser()` confirmation; `getRecoverySession()` requires a recovery/OTP `amr` claim |
 | `src/lib/auth/redirect.ts` | Safe `next` allowlist, `/auth?next=...`, error/notice path builders |
-| `src/lib/auth/session.ts` | `userFromClaims()` (exp/nbf/anonymous checks), `isProtectedPathname()` (normalised) |
+| `src/lib/auth/session.ts` | `userFromClaims()` (exp/nbf/anonymous checks), `hasRecoveryOrOtpAmr()`, `isProtectedPathname()` (normalised) |
+| `src/lib/auth/errors.ts` | `mapSignInError()`: `rate_limited` / `email_not_confirmed` / `invalid_credentials` |
 | `src/lib/auth/http.ts` | Same-origin POST check, form parsing, email/password validation, site-origin resolution |
 | `src/lib/auth/messages.ts` | Fixed error/notice/reason → text maps (no reflected query text) |
 | `src/lib/auth/responses.ts` | No-store redirect/403 helpers |
-| `src/app/auth/page.tsx` | `/auth`: sign-in + sign-up forms, error/notice alerts, "not configured" state |
-| `src/app/auth/actions/{sign-in,sign-up,sign-out,forgot-password,reset-password}/route.ts` | Form POST handlers (server-side Supabase calls; 303 redirects) |
+| `src/app/auth/page.tsx` | `/auth`: sign-in + sign-up forms, error/notice alerts (incl. `email_not_confirmed` resend link), "not configured" state |
+| `src/app/auth/actions/{sign-in,sign-up,sign-out,forgot-password,reset-password,resend-confirmation}/route.ts` | Form POST handlers (server-side Supabase calls; 303 redirects) |
 | `src/app/auth/confirm/route.ts` | `/auth/confirm`: `token_hash` + `verifyOtp`, or PKCE `code` + `exchangeCodeForSession` |
 | `src/app/auth/forgot-password/page.tsx` | Request a recovery email |
-| `src/app/auth/reset-password/page.tsx` | Set a new password for the recovery session |
+| `src/app/auth/resend-confirmation/page.tsx` | Request a new sign-up confirmation email (from the `email_not_confirmed` sign-in notice) |
+| `src/app/auth/reset-password/page.tsx` | Set a new password; requires a recovery/OTP (`amr`) session |
+| `src/app/auth/_components/email-request-form.tsx` | Shared email-link request layout used by forgot-password and resend-confirmation |
 | `src/app/auth/auth-code-error/page.tsx` | Public error page for invalid/expired links and missing recovery sessions |
 | `src/app/app/page.tsx`, `src/app/wizard/page.tsx` | Protected placeholder pages (dashboard shell / wizard) calling `requireUser` |
 | `src/app/_components/protected-shell.tsx` | Shared authenticated header + sign-out form |
 | `scripts/verify-auth-local.mts` | Local-only end-to-end verification against the running app + local stack |
-| `tests/auth-*.test.mts` | Offline unit tests: redirect allowlist, claims/session helpers, HTTP/CSRF helpers, messages, source boundaries |
+| `tests/auth-*.test.mts` | Offline unit tests: redirect allowlist, claims/session/AMR helpers, sign-in error mapping, HTTP/CSRF helpers, messages, source boundaries |
 
 ## 3. Flows
 
@@ -57,11 +60,12 @@ client components; no page currently needs it.
 
 | Flow | Path | Behaviour |
 | --- | --- | --- |
-| Sign in | `POST /auth/actions/sign-in` | `signInWithPassword`; on success 303 to sanitized `next`; failures go to `/auth?error=invalid_credentials&next=...` (generic message, no account enumeration) |
+| Sign in | `POST /auth/actions/sign-in` | `signInWithPassword`; on success 303 to sanitized `next`; unknown failures → `/auth?error=invalid_credentials&next=...`; Supabase `email_not_confirmed` → `/auth?error=email_not_confirmed&next=...` with a distinct notice + resend link (only returned after a correct password, so no account enumeration) |
 | Sign up | `POST /auth/actions/sign-up` | `signUp` with `emailRedirectTo=/auth/confirm?next=<safe>`; local (confirmations off) returns a session and 303 to `next`; with confirmations on → `/auth?notice=check-email` |
+| Resend confirmation | `POST /auth/actions/resend-confirmation` | `auth.resend({ type: "signup", email, options: { emailRedirectTo: /auth/confirm?next=/app } })`; always returns `sent=1` for valid-looking emails (no account enumeration) |
 | Email confirm / recovery | `GET /auth/confirm` | Primary: `token_hash` + `type` → `verifyOtp`; default Supabase templates: PKCE `code` → `exchangeCodeForSession`; on failure → `/auth/auth-code-error?reason=link_expired` |
 | Forgot password | `POST /auth/actions/forgot-password` | `resetPasswordForEmail` with `redirectTo=/auth/confirm?next=/auth/reset-password`; always returns `sent=1` for valid-looking email; local mail lands in Mailpit |
-| Reset password | `POST /auth/actions/reset-password` | requires a valid recovery session (confirmed via `getUser`), then `updateUser({ password })`; 303 to safe `next` |
+| Reset password | `POST /auth/actions/reset-password` | requires a verified session whose `amr` claim contains `otp` or `recovery` (see below); then `updateUser({ password })`; 303 to safe `next`. A normal password session is refused with `/auth/auth-code-error?reason=recovery_required` |
 | Sign out | `POST /auth/actions/sign-out` | `signOut()` revokes the session server-side and clears auth cookies; 303 to `/auth?notice=signed-out` |
 | Session refresh | `src/proxy.ts` | `getClaims()` refreshes a near-expiry session and writes rotated cookies to the browser; cache headers are set on responses that set cookies |
 
@@ -87,6 +91,20 @@ redirect target; the rendered form value and every redirect are sanitized.
 - `userFromClaims()` additionally rejects missing/expired `exp`, future `nbf`,
   blank `sub` and anonymous sessions.
 - Protected pages call `requireUser` themselves in addition to the proxy gate.
+- **Password reset reauthentication:** `/auth/reset-password` and
+  `POST /auth/actions/reset-password` call `getRecoverySession()`; the verified
+  claims must contain a recovery or OTP entry in `amr`
+  (`[{ method: "otp" | "recovery" }]`). A normal password sign-in carries
+  `[{ method: "password" }]` and is refused with
+  `/auth/auth-code-error?reason=recovery_required` — a stolen cookie or an
+  unattended signed-in browser cannot change the password. Both email-OTP
+  confirmation paths (PKCE `code` and `token_hash` + `verifyOtp`) produce an
+  OTP `amr` and are verified live.
+- `supabase/config.jsonc` now sets `auth.email.secure_password_change: true`
+  (local parity with the hosted setting; restart the local stack for it to take
+  effect). GoTrue treats sessions created in the last 24 hours as recent
+  sign-ins, so recovery/OTP sessions can still update the password. The app-level
+  AMR gate is enforced regardless of this setting.
 
 ### `/api/copilotkit`
 
@@ -156,8 +174,10 @@ AUTH_VERIFY_APP_URL=http://localhost:3100 npm run verify:auth:local
 `npm run verify:auth:local` refuses non-loopback URLs, creates unique synthetic
 `example.invalid` users A/B through the real sign-up action, and checks:
 
-1. anonymous `/app` and `/wizard` → 307 `/auth?next=<safe>`;
-2. public `/` and `/auth` stay reachable;
+1. anonymous `/app` and `/wizard` → 307 `/auth?next=<safe>`; anonymous
+   `/auth/reset-password` → `/auth/auth-code-error?reason=recovery_session_missing`;
+2. public `/`, `/auth`, `/auth/forgot-password` and `/auth/resend-confirmation`
+   stay reachable;
 3. A sign-up with `next=https://evil.example` lands on `/app`; `/app` and
    `/wizard` render A's email (not B's);
 4. proxy refresh: an expired session cookie is refreshed, new rotated cookies
@@ -168,12 +188,17 @@ AUTH_VERIFY_APP_URL=http://localhost:3100 npm run verify:auth:local
    replaying the pre-sign-out cookies cannot render `/app`;
 8. wrong password → `invalid_credentials`; sign-in with `next=//evil.example`
    lands on `/app`;
-9. forgot-password → Mailpit email → GoTrue verify → `/auth/confirm` (PKCE
+9. a normal password session (AMR `password`) is refused by
+   `/auth/reset-password` and the reset action with `recovery_required`; the
+   attempted new password does not work and the real password is unchanged;
+10. recovery session AMR contains `otp`/`recovery`; forgot-password → Mailpit
+   email → GoTrue verify → `/auth/confirm` (PKCE
    code exchange in the default template) → `/auth/reset-password` → new
    password works, old password fails;
-10. `token_hash` + `verifyOtp` path via local `admin.generateLink`;
-11. invalid confirm token → `/auth/auth-code-error` (safe, no external next);
-12. `/api/copilotkit` still returns the fail-closed `503` on a production build.
+11. `token_hash` + `verifyOtp` path via local `admin.generateLink` (also carries
+   an OTP AMR);
+12. invalid confirm token → `/auth/auth-code-error` (safe, no external next);
+13. `/api/copilotkit` still returns the fail-closed `503` on a production build.
 
 Synthetic users are deleted in a `finally` block when `SUPABASE_SECRET_KEY` is
 available. The script never prints keys, passwords or tokens. Mailpit:
@@ -189,8 +214,14 @@ npm run build
 ```
 
 Local evidence for this change (2026-12-23): production build on
-`http://localhost:3100` with local stack `127.0.0.1:54321`; all 12 live checks
-passed, including Mailpit recovery and `token_hash` verification.
+`http://localhost:3100` with local stack `127.0.0.1:54321`; all **13** live
+checks passed, including the normal-password-session reset block, AMR
+assertions on both recovery paths, Mailpit recovery and `token_hash`
+verification. The shared local stack was not restarted during that run (other
+agents were using the database), so GoTrue's `secure_password_change` was
+still `false` in the running containers; the app-level AMR gate was exercised
+and is the control that does not depend on a stack restart. The committed
+config enables `secure_password_change` on the next `supabase start`.
 
 ## 6. Hosted / preview (not performed; B8/B9)
 
@@ -211,7 +242,14 @@ Before enabling auth on a hosted environment:
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/auth/reset-password`.
    The default `{{ .ConfirmationURL }}` templates also work through the PKCE
    `code` branch of `/auth/confirm` (verified locally with Mailpit).
-4. Keep self-signup policy / invite-only provisioning an explicit product
+4. Enable **Secure password change** (`auth.email.secure_password_change =
+   true`, Auth → Providers → Email in the Dashboard). GoTrue then requires a
+   recent sign-in (<24h) or reauthentication for `updateUser({ password })`;
+   recovery/OTP sessions count. This is defense in depth behind the app's
+   `amr` gate. Optionally also enable `require_current_password` so a normal
+   signed-in session must supply its current password; this page never accepts
+   normal sessions.
+5. Keep self-signup policy / invite-only provisioning an explicit product
    decision; local signup is enabled for synthetic tests.
 
 ## 7. Known limitations / follow-ups
@@ -222,6 +260,15 @@ Before enabling auth on a hosted environment:
   handles email codes). Add it only when an OAuth provider is introduced.
 - No Playwright/browser E2E in this change; verification is HTTP-level against
   the real server + local Supabase, plus offline unit tests.
+- The reset page only supports recovery/OTP sessions. A normally signed-in user
+  who wants to change their password must request a reset link (or use the
+  verified `email_not_confirmed` resend flow for an unconfirmed account); an
+  in-app current-password change form is a future authenticated-settings task.
+- The `resend-confirmation` action is implemented and the `email_not_confirmed`
+  mapping/notice is unit-tested, but the live local stack runs with email
+  confirmations disabled, so an actual `email_not_confirmed` response and the
+  resend SMTP delivery were not exercised live. They require a
+  confirmations-enabled environment (hosted/preview) to verify.
 - `/api/copilotkit` remains fail-closed `503` outside development and uses the
   demo identity in development; full request-scoped identity/401 is AMO-30.
 - A stateless access token stays cryptographically valid until `exp` after
