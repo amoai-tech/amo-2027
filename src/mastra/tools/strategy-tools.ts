@@ -10,79 +10,59 @@
  * Flow: getBusinessProfile → updateBusinessProfile → saveDiagnostics →
  * recommendServices → (customer explicitly selects services) →
  * generateStrategyBrief. `generateStrategyBrief` runs the native
- * `amo-strategy-plan` workflow and persists only a draft brief.
+ * `amo-strategy-plan` workflow, re-checks the workspace for concurrent edits
+ * and persists only a draft brief.
  */
 import { createTool } from "@mastra/core/tools";
+import type { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
 import {
   businessProfileSchema,
   diagnosticsSchema,
-  effortLevelSchema,
-  impactLevelSchema,
-  readinessLevelSchema,
-  recommendationDraftListSchema,
-  roadmapSchema,
   serviceIdSchema,
-  shortTextSchema,
-  strategyBriefSchema,
-  mediumTextSchema,
+  type BusinessProfile,
+  type Diagnostics,
 } from "@/lib/contracts";
 import {
-  catalogSummary,
-  rankServices,
-  validateSelection,
-} from "@/mastra/strategy/catalog";
-import {
   StrategyPlanError,
-  strategyToolErrorSchema,
-  toolError,
-  type StrategyToolError,
-} from "@/mastra/strategy/errors";
-import {
+  catalogSummary,
   emptyStrategyWorkspaceState,
+  rankServices,
   resolveStrategyRequestContext,
+  toolError,
+  validateSelection,
+  type StrategyToolError,
   type StrategyWorkspaceState,
-} from "@/mastra/strategy/state";
+  type StrategyWorkspaceStore,
+} from "@/mastra/strategy";
 import {
   strategyPlanOutputSchema,
   strategyPlanWorkflow,
+  type StrategyPlanOutput,
 } from "@/mastra/workflows/strategy-workflow";
+import {
+  generateStrategyBriefOutputSchema,
+  getBusinessProfileOutputSchema,
+  getServiceCatalogOutputSchema,
+  recommendServicesOutputSchema,
+  saveDiagnosticsOutputSchema,
+  updateBusinessProfileOutputSchema,
+} from "./strategy-tool-schemas";
 
 function nowIso(): string {
   return new Date().toISOString();
 }
 
-function loadState(store: { get(userId: string): StrategyWorkspaceState | undefined }, userId: string): StrategyWorkspaceState {
-  return store.get(userId) ?? emptyStrategyWorkspaceState();
+async function loadState(store: StrategyWorkspaceStore, userId: string): Promise<StrategyWorkspaceState> {
+  return (await store.get(userId)) ?? emptyStrategyWorkspaceState();
 }
 
-const catalogServiceSchema = z.strictObject({
-  id: serviceIdSchema,
-  name: shortTextSchema,
-  summary: mediumTextSchema,
-  capabilities: z.array(shortTextSchema).min(1).max(10),
-  phase: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  impact: impactLevelSchema,
-  effort: effortLevelSchema,
-  readiness: readinessLevelSchema,
-  prerequisites: z.array(shortTextSchema).max(10),
-});
+function planErrorToToolError(error: unknown, fallbackMessage: string): StrategyToolError {
+  if (error instanceof StrategyPlanError) return toolError(error.code, error.message);
+  return toolError("INTERNAL", fallbackMessage);
+}
 
-const getBusinessProfileOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    profile: businessProfileSchema.nullable(),
-    diagnostics: diagnosticsSchema.nullable(),
-    proposedServiceIds: z.array(serviceIdSchema).max(30),
-    hasStrategyBrief: z.boolean(),
-  }),
-  strategyToolErrorSchema,
-]);
-
-/**
- * Read the signed-in customer's saved profile, diagnostics, proposal ids and
- * whether a draft brief exists. No input: identity comes from RequestContext.
- */
+/** Read a user's workspace; ok even when nothing is saved yet. */
 export const getBusinessProfileTool = createTool({
   id: "get-business-profile",
   description:
@@ -92,7 +72,7 @@ export const getBusinessProfileTool = createTool({
   execute: async (_input, context) => {
     const resolved = resolveStrategyRequestContext(context?.requestContext);
     if (!resolved.ok) return resolved.error;
-    const state = loadState(resolved.context.store, resolved.context.user.id);
+    const state = await loadState(resolved.context.store, resolved.context.user.id);
     return {
       ok: true as const,
       profile: state.profile,
@@ -103,20 +83,9 @@ export const getBusinessProfileTool = createTool({
   },
 });
 
-const updateBusinessProfileOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    profile: businessProfileSchema,
-    resetDerived: z.literal(true),
-  }),
-  strategyToolErrorSchema,
-]);
-
 /**
  * Save the complete contract-shaped business profile for the signed-in user.
- * Takes the full profile (read it first, then send the updated contract) so the
- * contracts remain the single validator. Changing the profile invalidates any
- * previously derived recommendations and draft brief.
+ * Changing the profile invalidates derived recommendations and draft briefs.
  */
 export const updateBusinessProfileTool = createTool({
   id: "update-business-profile",
@@ -129,31 +98,35 @@ export const updateBusinessProfileTool = createTool({
     if (!resolved.ok) return resolved.error;
     try {
       const { store, user } = resolved.context;
-      const current = loadState(store, user.id);
-      const next: StrategyWorkspaceState = {
+      const current = await loadState(store, user.id);
+      await store.set(user.id, {
         ...current,
         profile,
         recommendations: [],
         selectedServiceIds: [],
         strategyBrief: null,
         updatedAt: nowIso(),
-      };
-      store.set(user.id, next);
-      return { ok: true as const, profile: next.profile!, resetDerived: true as const };
-    } catch {
-      return toolError("INTERNAL", "The business profile could not be saved. Check the profile fields and retry.");
+      });
+      return { ok: true as const, profile, resetDerived: true as const };
+    } catch (error) {
+      return planErrorToToolError(error, "The business profile could not be saved. Check the profile fields and retry.");
     }
   },
 });
 
-const saveDiagnosticsOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    diagnostics: diagnosticsSchema,
-    resetDerived: z.literal(true),
-  }),
-  strategyToolErrorSchema,
-]);
+/** Read the fixed five-service AMO catalog. */
+export const getServiceCatalogTool = createTool({
+  id: "get-service-catalog",
+  description:
+    "Read the approved AMO service catalog (AI website assistant, WhatsApp lead qualification and follow-up, CRM integration, appointment scheduling, performance dashboard). Only these services may be recommended or selected.",
+  inputSchema: z.strictObject({}),
+  outputSchema: getServiceCatalogOutputSchema,
+  execute: (_input, context) => {
+    const resolved = resolveStrategyRequestContext(context?.requestContext);
+    if (!resolved.ok) return Promise.resolve(resolved.error);
+    return Promise.resolve({ ok: true as const, services: catalogSummary() });
+  },
+});
 
 /**
  * Save the contract-shaped diagnostics for the signed-in user. Changing
@@ -170,54 +143,21 @@ export const saveDiagnosticsTool = createTool({
     if (!resolved.ok) return resolved.error;
     try {
       const { store, user } = resolved.context;
-      const current = loadState(store, user.id);
-      const next: StrategyWorkspaceState = {
+      const current = await loadState(store, user.id);
+      await store.set(user.id, {
         ...current,
         diagnostics,
         recommendations: [],
         selectedServiceIds: [],
         strategyBrief: null,
         updatedAt: nowIso(),
-      };
-      store.set(user.id, next);
-      return { ok: true as const, diagnostics: next.diagnostics!, resetDerived: true as const };
-    } catch {
-      return toolError("INTERNAL", "The diagnostics could not be saved. Check the diagnostic fields and retry.");
+      });
+      return { ok: true as const, diagnostics, resetDerived: true as const };
+    } catch (error) {
+      return planErrorToToolError(error, "The diagnostics could not be saved. Check the diagnostic fields and retry.");
     }
   },
 });
-
-const getServiceCatalogOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    services: z.array(catalogServiceSchema),
-  }),
-  strategyToolErrorSchema,
-]);
-
-/** Read the fixed five-service AMO catalog. */
-export const getServiceCatalogTool = createTool({
-  id: "get-service-catalog",
-  description:
-    "Read the approved AMO service catalog (AI website assistant, WhatsApp lead qualification and follow-up, CRM integration, appointment scheduling, performance dashboard). Only these services may be recommended or selected.",
-  inputSchema: z.strictObject({}),
-  outputSchema: getServiceCatalogOutputSchema,
-  execute: async (_input, context) => {
-    const resolved = resolveStrategyRequestContext(context?.requestContext);
-    if (!resolved.ok) return resolved.error;
-    return { ok: true as const, services: catalogSummary() };
-  },
-});
-
-const recommendServicesOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    recommendations: recommendationDraftListSchema,
-    catalogOnly: z.literal(true),
-    undecided: z.literal(true),
-  }),
-  strategyToolErrorSchema,
-]);
 
 /**
  * Deterministically rank catalog services from the saved profile + diagnostics.
@@ -234,7 +174,7 @@ export const recommendServicesTool = createTool({
     if (!resolved.ok) return resolved.error;
     try {
       const { store, user } = resolved.context;
-      const current = loadState(store, user.id);
+      const current = await loadState(store, user.id);
       if (current.profile === null) {
         return toolError(
           "PROFILE_REQUIRED",
@@ -254,38 +194,128 @@ export const recommendServicesTool = createTool({
           "No catalog service matched the saved diagnostics. Ask about missed enquiries, viewings or bookings, website questions, manual follow-up and reporting before trying again.",
         );
       }
-      const next: StrategyWorkspaceState = {
+      await store.set(user.id, {
         ...current,
         recommendations,
         selectedServiceIds: [],
         strategyBrief: null,
         updatedAt: nowIso(),
-      };
-      store.set(user.id, next);
-      return {
-        ok: true as const,
-        recommendations: next.recommendations,
-        catalogOnly: true as const,
-        undecided: true as const,
-      };
+      });
+      return { ok: true as const, recommendations, catalogOnly: true as const, undecided: true as const };
     } catch (error) {
-      if (error instanceof StrategyPlanError) return toolError(error.code, error.message);
-      return toolError("INTERNAL", "Services could not be recommended from the saved data. Check the profile and diagnostics and retry.");
+      return planErrorToToolError(
+        error,
+        "Services could not be recommended from the saved data. Check the profile and diagnostics and retry.",
+      );
     }
   },
 });
 
-const generateStrategyBriefOutputSchema = z.union([
-  z.strictObject({
-    ok: z.literal(true),
-    strategyBrief: strategyBriefSchema,
-    roadmap: roadmapSchema,
-    selectedServiceIds: z.array(serviceIdSchema).min(1).max(10),
-    approvalRequired: z.literal(true),
-    status: z.literal("draft"),
-  }),
-  strategyToolErrorSchema,
-]);
+interface BriefWorkspace {
+  state: StrategyWorkspaceState;
+  profile: BusinessProfile;
+  diagnostics: Diagnostics;
+}
+
+type BriefWorkspaceResult =
+  | { ok: true; workspace: BriefWorkspace }
+  | { ok: false; error: StrategyToolError };
+
+async function readWorkspaceForBrief(store: StrategyWorkspaceStore, userId: string): Promise<BriefWorkspaceResult> {
+  const state = await loadState(store, userId);
+  const { profile, diagnostics } = state;
+  if (profile === null) {
+    return {
+      ok: false,
+      error: toolError(
+        "PROFILE_REQUIRED",
+        "No business profile is saved yet. Save the profile and diagnostics, then generate recommendations before building a brief.",
+      ),
+    };
+  }
+  if (diagnostics === null) {
+    return {
+      ok: false,
+      error: toolError(
+        "DIAGNOSTICS_REQUIRED",
+        "No diagnostics are saved yet. Save diagnostics and generate recommendations before building a brief.",
+      ),
+    };
+  }
+  if (state.recommendations.length === 0) {
+    return {
+      ok: false,
+      error: toolError(
+        "RECOMMENDATIONS_REQUIRED",
+        "No recommendations are saved yet. Call recommendServices first; the customer may only select services that were proposed.",
+      ),
+    };
+  }
+  return { ok: true, workspace: { state, profile, diagnostics } };
+}
+
+type PlanResult = { ok: true; plan: StrategyPlanOutput } | { ok: false; error: StrategyToolError };
+
+async function runPlanWorkflow(
+  profile: BusinessProfile,
+  diagnostics: Diagnostics,
+  selectedServiceIds: string[],
+  requestContext: RequestContext | undefined,
+): Promise<PlanResult> {
+  const run = await strategyPlanWorkflow.createRun();
+  const result = await run.start({
+    inputData: { profile, diagnostics, selectedServiceIds, generatedAt: nowIso() },
+    ...(requestContext ? { requestContext } : {}),
+  });
+  if (result.status !== "success") {
+    return {
+      ok: false,
+      error: toolError(
+        "INTERNAL",
+        "The strategy plan could not be generated. Review the saved profile, diagnostics and selected services, then try again.",
+      ),
+    };
+  }
+  return { ok: true, plan: strategyPlanOutputSchema.parse(result.result) };
+}
+
+function workspaceFingerprint(state: StrategyWorkspaceState): string {
+  return JSON.stringify({
+    profile: state.profile,
+    diagnostics: state.diagnostics,
+    recommendations: state.recommendations,
+    selectedServiceIds: state.selectedServiceIds,
+    strategyBrief: state.strategyBrief,
+  });
+}
+
+/**
+ * Persist the draft only if the workspace still matches the snapshot the plan
+ * was built from. A concurrent profile/diagnostics save or another brief
+ * generation yields `STALE_WORKSPACE` instead of overwriting newer state.
+ */
+async function saveBriefDraft(
+  store: StrategyWorkspaceStore,
+  userId: string,
+  before: StrategyWorkspaceState,
+  plan: StrategyPlanOutput,
+): Promise<StrategyToolError | undefined> {
+  const latest = await loadState(store, userId);
+  if (workspaceFingerprint(latest) !== workspaceFingerprint(before)) {
+    return toolError(
+      "STALE_WORKSPACE",
+      "The workspace changed while the brief was being generated. Re-read the saved profile, diagnostics and recommendations, then ask the customer to confirm the selection again.",
+    );
+  }
+  await store.set(userId, {
+    ...latest,
+    recommendations: plan.recommendations,
+    selectedServiceIds: plan.strategyBrief.selectedServiceIds,
+    strategyBrief: plan.strategyBrief,
+    updatedAt: nowIso(),
+  });
+  return undefined;
+}
 
 /**
  * Generate the draft strategy brief + phased roadmap for services the customer
@@ -305,55 +335,19 @@ export const generateStrategyBriefTool = createTool({
     if (!resolved.ok) return resolved.error;
     try {
       const { store, user } = resolved.context;
-      const current = loadState(store, user.id);
-      if (current.profile === null) {
-        return toolError(
-          "PROFILE_REQUIRED",
-          "No business profile is saved yet. Save the profile and diagnostics, then generate recommendations before building a brief.",
-        );
-      }
-      if (current.diagnostics === null) {
-        return toolError(
-          "DIAGNOSTICS_REQUIRED",
-          "No diagnostics are saved yet. Save diagnostics and generate recommendations before building a brief.",
-        );
-      }
-      if (current.recommendations.length === 0) {
-        return toolError(
-          "RECOMMENDATIONS_REQUIRED",
-          "No recommendations are saved yet. Call recommendServices first; the customer may only select services that were proposed.",
-        );
-      }
-      // Pre-validate against the saved proposals for a clear safe error; the
-      // workflow re-validates against freshly ranked proposals as defence in depth.
-      const selected = validateSelection(selectedServiceIds, current.recommendations);
-
-      const generatedAt = nowIso();
-      const run = await strategyPlanWorkflow.createRun();
-      const result = await run.start({
-        inputData: {
-          profile: current.profile,
-          diagnostics: current.diagnostics,
-          selectedServiceIds: selected,
-          generatedAt,
-        },
-        ...(context?.requestContext ? { requestContext: context.requestContext } : {}),
-      });
-      if (result.status !== "success") {
-        return toolError(
-          "INTERNAL",
-          "The strategy plan could not be generated. Review the saved profile, diagnostics and selected services, then try again.",
-        );
-      }
-      const plan = strategyPlanOutputSchema.parse(result.result);
-      const next: StrategyWorkspaceState = {
-        ...current,
-        recommendations: plan.recommendations,
-        selectedServiceIds: plan.strategyBrief.selectedServiceIds,
-        strategyBrief: plan.strategyBrief,
-        updatedAt: nowIso(),
-      };
-      store.set(user.id, next);
+      const workspace = await readWorkspaceForBrief(store, user.id);
+      if (!workspace.ok) return workspace.error;
+      const selected = validateSelection(selectedServiceIds, workspace.workspace.state.recommendations);
+      const generated = await runPlanWorkflow(
+        workspace.workspace.profile,
+        workspace.workspace.diagnostics,
+        selected,
+        context?.requestContext,
+      );
+      if (!generated.ok) return generated.error;
+      const conflict = await saveBriefDraft(store, user.id, workspace.workspace.state, generated.plan);
+      if (conflict !== undefined) return conflict;
+      const { plan } = generated;
       return {
         ok: true as const,
         strategyBrief: plan.strategyBrief,
@@ -363,8 +357,7 @@ export const generateStrategyBriefTool = createTool({
         status: "draft" as const,
       };
     } catch (error) {
-      if (error instanceof StrategyPlanError) return toolError(error.code, error.message);
-      return toolError("INTERNAL", "The strategy brief could not be generated. Review the saved data and retry.");
+      return planErrorToToolError(error, "The strategy brief could not be generated. Review the saved data and retry.");
     }
   },
 });

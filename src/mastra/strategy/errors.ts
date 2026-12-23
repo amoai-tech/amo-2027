@@ -18,6 +18,7 @@ export const strategyErrorCodeSchema = z.enum([
   "INVALID_SELECTION",
   "UNKNOWN_SERVICE",
   "SERVICE_NOT_RECOMMENDED",
+  "STALE_WORKSPACE",
   "INTERNAL",
 ]);
 export type StrategyErrorCode = z.infer<typeof strategyErrorCodeSchema>;

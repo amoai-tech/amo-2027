@@ -13,10 +13,11 @@
  *   approval stay with the wizard review/approval RPCs (AMO-41), never the
  *   agent.
  *
- * Persistence seam: the default store is in-memory and process-local, which is
- * enough to exercise the agent offline. The route/auth integration can inject a
- * Supabase-backed `StrategyWorkspaceStore` on the request context under
- * `STRATEGY_STORE_KEY`; the tools and workflow need no other change.
+ * Persistence seam: the store interface is Promise-friendly, so a Supabase (or
+ * any other async) implementation can be injected on the request context under
+ * `STRATEGY_STORE_KEY`. The default in-memory store is only used in
+ * development/test; outside those environments a missing injected store fails
+ * closed with `INTERNAL` instead of silently writing process-local data.
  */
 import {
   MASTRA_RESOURCE_ID_KEY,
@@ -31,16 +32,12 @@ import {
   recommendationDraftListSchema,
   serviceIdSchema,
   strategyBriefSchema,
-  type BusinessProfile,
-  type Diagnostics,
-  type RecommendationDraft,
-  type StrategyBrief,
 } from "@/lib/contracts";
 import { toolError, type StrategyToolError } from "./errors";
 
 /** RequestContext key holding the server-verified user. */
 export const STRATEGY_USER_KEY = "user" as const;
-/** RequestContext key holding the workspace store (optional override). */
+/** RequestContext key holding the workspace store (required outside dev/test). */
 export const STRATEGY_STORE_KEY = "amo.strategyStore" as const;
 
 /**
@@ -84,11 +81,14 @@ export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
   };
 }
 
+/** A store may answer synchronously (in-memory) or asynchronously (Supabase). */
+export type MaybePromise<T> = T | Promise<T>;
+
 export interface StrategyWorkspaceStore {
   /** Read the user's workspace; `undefined` means nothing is saved yet. */
-  get(userId: string): StrategyWorkspaceState | undefined;
+  get: (_userId: string) => MaybePromise<StrategyWorkspaceState | undefined>;
   /** Replace the user's workspace. Implementations validate before storing. */
-  set(userId: string, state: StrategyWorkspaceState): void;
+  set: (_userId: string, state: StrategyWorkspaceState) => MaybePromise<void>;
 }
 
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
@@ -97,8 +97,8 @@ function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
 
 /**
  * Process-local store keyed by verified user id. Suitable for offline tests and
- * a single local process; the lead's auth integration should inject a durable
- * Supabase-backed implementation on the request context for Preview/Production.
+ * local development; Preview/Production must inject a durable store. The
+ * methods are synchronous, which satisfies the Promise-friendly interface.
  */
 export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
   private readonly states = new Map<string, StrategyWorkspaceState>();
@@ -118,8 +118,17 @@ export function createInMemoryStrategyWorkspaceStore(): InMemoryStrategyWorkspac
   return new InMemoryStrategyWorkspaceStore();
 }
 
-/** Default store used when the route does not inject one. */
+/** Default store for local development/test when no store is injected. */
 export const defaultStrategyWorkspaceStore = createInMemoryStrategyWorkspaceStore();
+
+/**
+ * Whether a missing injected store may fall back to process-local memory.
+ * Preview/Production must inject a durable store, so they fail closed instead.
+ */
+function ephemeralStoreAllowed(): boolean {
+  const environment = process.env.NODE_ENV;
+  return environment === "development" || environment === "test";
+}
 
 function isStrategyWorkspaceStore(value: unknown): value is StrategyWorkspaceStore {
   if (typeof value !== "object" || value === null) return false;
@@ -138,8 +147,9 @@ export type StrategyContextResult =
 
 /**
  * Resolve the verified user and workspace store from server request context.
- * Fails closed: no user, a malformed user, or a broken injected store never
- * falls back to a shared/default identity.
+ * Fails closed: no user, a malformed user, a broken injected store, or a
+ * missing store outside development/test never falls back to a shared identity
+ * or process-local data.
  */
 export function resolveStrategyRequestContext(
   requestContext?: RequestContext,
@@ -163,14 +173,18 @@ export function resolveStrategyRequestContext(
       error: toolError("INTERNAL", "The strategy workspace store is not configured correctly."),
     };
   }
+  const store = candidateStore ?? (ephemeralStoreAllowed() ? defaultStrategyWorkspaceStore : undefined);
+  if (store === undefined) {
+    return {
+      ok: false,
+      error: toolError(
+        "INTERNAL",
+        "No strategy workspace store is configured for this request. The server must attach a durable store.",
+      ),
+    };
+  }
 
-  return {
-    ok: true,
-    context: {
-      user: parsedUser.data,
-      store: candidateStore ?? defaultStrategyWorkspaceStore,
-    },
-  };
+  return { ok: true, context: { user: parsedUser.data, store } };
 }
 
 /**
@@ -179,6 +193,8 @@ export function resolveStrategyRequestContext(
  *
  * `MASTRA_RESOURCE_ID_KEY` pins Mastra memory to the same verified user id, so
  * the AG-UI bridge cannot be steered to another user's resource by a client.
+ * In Preview/Production pass a durable `store`; only development/test may omit
+ * it and use the process-local default.
  */
 export function createStrategyRequestContext(input: {
   user: StrategyRequestUser;
@@ -188,28 +204,13 @@ export function createStrategyRequestContext(input: {
   const user = strategyRequestUserSchema.parse(input.user);
   const requestContext = new RequestContext();
   requestContext.set(STRATEGY_USER_KEY, user);
-  requestContext.set(STRATEGY_STORE_KEY, input.store ?? defaultStrategyWorkspaceStore);
+  const store = input.store ?? (ephemeralStoreAllowed() ? defaultStrategyWorkspaceStore : undefined);
+  if (store !== undefined) {
+    requestContext.set(STRATEGY_STORE_KEY, store);
+  }
   requestContext.set(MASTRA_RESOURCE_ID_KEY, user.id);
   if (input.threadId !== undefined) {
     requestContext.set(MASTRA_THREAD_ID_KEY, input.threadId);
   }
   return requestContext;
-}
-
-/** Convenience shape for tests and docs: the saved artifacts, no internals. */
-export interface StrategyArtifacts {
-  profile: BusinessProfile | null;
-  diagnostics: Diagnostics | null;
-  recommendations: RecommendationDraft[];
-  strategyBrief: StrategyBrief | null;
-}
-
-export function readStrategyArtifacts(state: StrategyWorkspaceState | undefined): StrategyArtifacts {
-  const current = state ?? emptyStrategyWorkspaceState();
-  return {
-    profile: current.profile,
-    diagnostics: current.diagnostics,
-    recommendations: current.recommendations,
-    strategyBrief: current.strategyBrief,
-  };
 }

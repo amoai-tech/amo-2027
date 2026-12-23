@@ -10,15 +10,20 @@ deployment was exercised. Auth/RLS are intentionally **not** on this branch; see
 
 | File | Purpose |
 | --- | --- |
-| `src/mastra/strategy/catalog.ts` | The five-service AMO catalog, deterministic ranking (`rankServices`), selection validation, phased roadmap builder and strategy-brief assembler. Pure, offline, contract-validated output. |
-| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, per-user strategy workspace store (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (profile, diagnostics, undecided proposals, selected ids, draft brief). |
+| `src/mastra/strategy/catalog.ts` | The five-service AMO catalog data + lookup/summary helpers only (pure, offline). |
+| `src/mastra/strategy/ranking.ts` | Word-boundary signal matching, deterministic `rankServices`, `validateSelection` and catalog-only/undecided proposal validation. |
+| `src/mastra/strategy/plan.ts` | Deterministic phased roadmap builder (`buildRoadmap`), phase config and `generateStrategyPlan`; Map-based phase lookup. |
+| `src/mastra/strategy/brief.ts` | Draft strategy-brief assembler (`assembleStrategyBrief`) with readiness/risk/scope/prerequisite helpers. |
+| `src/mastra/strategy/types.ts`, `utils.ts`, `index.ts` | Shared catalog types, pure text/UUID helpers and explicit domain barrel. |
+| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, Promise-friendly per-user workspace store (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (profile, diagnostics, undecided proposals, selected ids, draft brief). Missing store fails closed outside development/test. |
 | `src/mastra/strategy/errors.ts` | Small typed safe-error envelope and `StrategyPlanError` used by the tools/workflow. |
+| `src/mastra/tools/strategy-tool-schemas.ts` | Strict Zod input/output schemas for the six strategy tools. |
 | `src/mastra/tools/strategy-tools.ts` | Six strict-Zod tools: `getBusinessProfile`, `updateBusinessProfile`, `getServiceCatalog`, `saveDiagnostics`, `recommendServices`, `generateStrategyBrief`. |
 | `src/mastra/workflows/strategy-workflow.ts` | Native Mastra workflow `amo-strategy-plan`: `rank-services` → `build-roadmap` → `assemble-brief`. Deterministic; no model call. |
 | `src/mastra/agents/strategy-agent.ts` | The single `amo-strategy-agent` (id `amo-strategy-agent`) using `createLanguageModel`/`COPILOTKIT_AGENT_MODEL`, real-estate journey instructions, and the tool set. `createStrategyAgent({ model })` is the offline-test seam. |
 | `src/mastra/index.ts` | Registers `agents["amo-strategy-agent"]` and `workflows["amo-strategy-plan"]`. `agents.default` remains the demo weather agent. |
 | `src/agent.ts` | Backward-compatible `createLocalAgents({ requestContext?, resourceId? })` so the lead can mount per-request user context without changing the demo default. |
-| `tests/strategy-agent.test.mts` | 18 offline tests (Mastra/AI SDK mock models only, `fetch` disabled): identity, validation, real-estate ranking, contract-valid brief/roadmap, determinism, invalid AI output, safe errors. |
+| `tests/strategy-agent*.test.mts` + `tests/fixtures/strategy/helpers.mts` | 24 offline tests across four files (Mastra/AI SDK mock models only, `fetch` disabled): agent identity/mocks, tool identity/validation, brief/roadmap/invalidation, ranking/workflow/store seam. |
 
 Not changed: `src/app/api/copilotkit/**`, `src/lib/managed-chat-guard.ts`, `src/lib/auth/**`,
 `src/proxy.ts`, auth pages, `src/lib/contracts/**`, the demo weather agent, `package.json`
@@ -76,8 +81,10 @@ All tools resolve the user first; missing/malformed identity returns
 `{ ok: false, error: { code: "UNAUTHENTICATED" } }` and never falls back to a shared user.
 All failures use the typed safe error envelope (`UNAUTHENTICATED`, `PROFILE_REQUIRED`,
 `DIAGNOSTICS_REQUIRED`, `RECOMMENDATIONS_REQUIRED`, `NO_RECOMMENDATION`,
-`INVALID_SELECTION`, `UNKNOWN_SERVICE`, `SERVICE_NOT_RECOMMENDED`, `INTERNAL`) with a
-bounded message and no stack trace, SQL, credential or other user's data. Mastra's own
+`INVALID_SELECTION`, `UNKNOWN_SERVICE`, `SERVICE_NOT_RECOMMENDED`, `STALE_WORKSPACE`,
+`INTERNAL`) with a bounded message and no stack trace, SQL, credential or other user's
+data. A `generateStrategyBrief` run that observes a concurrent profile/diagnostics/brief
+change at commit time returns `STALE_WORKSPACE` instead of overwriting newer state. Mastra's own
 input/output validation still applies on top of these schemas.
 
 ### Catalog (the only allowed services)
@@ -90,9 +97,13 @@ input/output validation still applies on top of these schemas.
 | `crm-integration` | CRM integration | 3 | medium / high / low |
 | `performance-dashboard` | Performance dashboard | 3 | medium / medium / medium |
 
-Ranking is fixed-weight keyword/signal matching over goals, pain points, constraints,
-current tools, unknowns, volume and profile fields; ties break by catalog order; a service
-needs score ≥ 3 to be proposed. For the real-estate fixture (WhatsApp enquiries, missed
+Ranking is fixed-weight **word-boundary** keyword/signal matching over goals, pain points,
+constraints, current tools, unknowns, volume and profile fields; ties break by catalog
+order; a service needs score ≥ 3 to be proposed. A trailing `*` allows a word prefix
+(`enquir*` matches enquiries, `book*` matches booking) while plain words stay exact, so
+`miss` does not match commission, `book*` does not match Facebook, `web` does not match
+webinar and `lead` does not match leadership. This prevents false recommendations and
+false rationale. For the real-estate fixture (WhatsApp enquiries, missed
 after-hours leads, qualification before viewings, existing WhatsApp/MLS/email, known
 volume) the deterministic order is: WhatsApp qualification → appointment scheduling →
 website assistant → CRM integration → performance dashboard. The first two are the
@@ -119,9 +130,11 @@ supplies the current clock; tests supply a fixed one.
 
 ### Tests
 
-`tests/strategy-agent.test.mts` (18 tests; models are `MockLanguageModelV3` and Mastra's
-`createMockModel` V2, the store is in-memory, and `globalThis.fetch` throws so any
-network attempt fails):
+24 tests across `tests/strategy-agent.test.mts` (7), `tests/strategy-agent-tools.test.mts`
+(5), `tests/strategy-agent-roadmap.test.mts` (4), `tests/strategy-agent-plan.test.mts`
+(8); models are `MockLanguageModelV3` and Mastra's `createMockModel` V2, the store is
+in-memory or an injected async fake, and `globalThis.fetch` throws so any network attempt
+fails:
 
 - agent id/name, tool set, catalog-only prompt, safety rules, no leaked user id; no-user
   instructions; AG-UI page context appended;
@@ -143,6 +156,11 @@ network attempt fails):
   draft-only tool result; second run keeps structure/selection;
 - fixed-clock workflow determinism (identical output, dates from the supplied clock) and
   fail-closed workflow on a forged selection;
+- word-boundary keyword checks (commission/Facebook/webinar/leadership lookalikes do not
+  trigger WhatsApp, appointment, website or dashboard signals);
+- async (Promise-based) store end-to-end through the tools; a concurrent workspace edit
+  during generation returns `STALE_WORKSPACE` and writes nothing; a missing store returns
+  `INTERNAL` outside development/test while development keeps the ephemeral default;
 - agent executes `getBusinessProfile` with the verified RequestContext user (mock model
   sees that user's profile; user B sees none); a text-only turn also works with Mastra's
   `createMockModel` V2;
@@ -152,6 +170,25 @@ network attempt fails):
   safely, agent resumes, no brief/decision persisted; valid tool call still yields only a
   draft with `approvalRequired: true`;
 - safe typed errors, no stack traces, no cross-user data.
+
+## PR #11 review / Codacy fixes
+
+Behaviour-preserving hardening applied after the first PR #11 head (`3f56856`):
+
+- Split the 879-line `catalog.ts` into catalog data, ranking, plan, brief, types/utils
+  modules; split the 962-line test file into four focused files plus shared fixtures.
+- Replaced dynamic object indexing (`Record`-style phase/readiness lookup) with `Map`s,
+  removing the generic/functions object-injection warnings.
+- Broke `buildRoadmap` and `assembleStrategyBrief` into helpers under the 50-line limit;
+  extracted tool output schemas and brief/planning helpers.
+- Removed the unused `StrategyArtifacts` helper and inline store type; store interface now
+  uses Promise-friendly property signatures with no unused parameters or `any`; removed
+  non-null assertions by returning the already-validated inputs.
+- Async tool/workflow functions now await real work (async-capable store); the catalog
+  tool and workflow steps that need no I/O return Promises without being declared `async`.
+- Addressed the four open Autosana threads: lost-update protection (`STALE_WORKSPACE`
+  commit check), Promise-friendly store seam, word-boundary keyword matching (false
+  positives), and fail-closed missing-store behaviour outside development/test.
 
 ## Integration notes for the lead
 
@@ -200,13 +237,16 @@ Recommended wiring (lead-owned):
    user/resource. Do not enable managed threads for Preview/Production until that ownership
    check and the 401 gate are in place. The demo `InMemoryAgentRunner` keeps history in
    process memory and is not a durable multi-user store.
-5. **Workspace persistence:** the default `InMemoryStrategyWorkspaceStore` is
-   process-local and suitable only for local/offline. For Preview/Production inject a
-   Supabase-backed `StrategyWorkspaceStore` under `"amo.strategyStore"` (or swap it via
-   `createStrategyRequestContext`), keeping the same contract-shaped state and per-user
-   key. Recommendation drafts and the strategy brief are wizard suggestions, not accepted
-   answers; write them through the existing wizard suggestion channel and let the
-   save/review/approve RPCs remain the only path to an approved project.
+5. **Workspace persistence:** `StrategyWorkspaceStore.get`/`set` are Promise-friendly
+   (`MaybePromise`), so a Supabase-backed async store can be injected under
+   `"amo.strategyStore"` (or via `createStrategyRequestContext({ store })`) with no tool
+   or workflow changes. The in-memory store is synchronous and remains the
+   development/test default; **outside development/test a missing injected store fails
+   closed with `INTERNAL`** instead of silently writing process-local memory. In
+   Preview/Production the route must pass a durable, owner-scoped store. Recommendation
+   drafts and the strategy brief are wizard suggestions, not accepted answers; write
+   them through the existing wizard suggestion channel and let the save/review/approve
+   RPCs remain the only path to an approved project.
 
 ### Selecting the agent
 
@@ -243,14 +283,15 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
 ### Environment
 
 No new env vars. Model selection uses the existing `COPILOTKIT_AGENT_MODEL` /
-`OPENAI_BASE_URL` / provider keys. The workspace store defaults to in-memory; no Supabase
-or network configuration was added.
+`OPENAI_BASE_URL` / provider keys. Development/test default to the in-memory workspace
+store when none is injected; Preview/Production require an injected durable store and fail
+closed otherwise. No Supabase or network configuration was added.
 
 ## Verification (offline)
 
 - `npm ci` — clean install of the pinned tree (Mastra core 1.91.0, memory 1.45.0, libsql
   1.35.1, client-js 1.66.1, mastra 1.44.1, zod 4.6.7).
 - `npx tsc --noEmit` — pass.
-- `npm test` — **55/55** pass (existing 37 + 18 new strategy tests).
+- `npm test` — **61/61** pass (existing 37 + 24 new strategy tests).
 - `npm run build` — pass (see commit report for the exact log summary).
 - No live inference, network model call, database, deployment, push or Linear update.

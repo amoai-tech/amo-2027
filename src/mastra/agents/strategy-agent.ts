@@ -21,8 +21,7 @@ import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import type { RequestContext } from "@mastra/core/request-context";
 import { createLanguageModel } from "@/mastra/model";
-import { STRATEGY_USER_KEY, strategyRequestUserSchema } from "@/mastra/strategy/state";
-import { CATALOG } from "@/mastra/strategy/catalog";
+import { CATALOG, STRATEGY_USER_KEY, strategyRequestUserSchema } from "@/mastra/strategy";
 import { strategyTools } from "@/mastra/tools/strategy-tools";
 
 /** The only agent id/name the Strategy Agent is exposed under. */

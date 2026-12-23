@@ -30,7 +30,7 @@ import {
   buildRoadmap,
   rankServices,
   validateSelection,
-} from "@/mastra/strategy/catalog";
+} from "@/mastra/strategy";
 
 /** Input for the plan workflow: validated contracts + explicit customer selection. */
 export const strategyPlanInputSchema = z
@@ -78,20 +78,20 @@ const rankServicesStep = createStep({
   description: "Rank catalog services for the saved profile and diagnostics as undecided proposals",
   inputSchema: strategyPlanInputSchema,
   outputSchema: rankedStepOutputSchema,
-  execute: async ({ inputData }) => {
+  execute: ({ inputData }) => {
     const profile = businessProfileSchema.parse(inputData.profile);
     const diagnostics = diagnosticsSchema.parse(inputData.diagnostics);
     const recommendations = rankServices(profile, diagnostics);
     // Only services that were actually proposed may be selected; unknown ids
     // and non-proposed catalog services fail the run here.
     const selectedServiceIds = validateSelection(inputData.selectedServiceIds, recommendations);
-    return {
+    return Promise.resolve({
       profile,
       diagnostics,
       selectedServiceIds,
       generatedAt: inputData.generatedAt,
       recommendations,
-    };
+    });
   },
 });
 
@@ -100,7 +100,7 @@ const buildRoadmapStep = createStep({
   description: "Build the phased roadmap for the customer-selected services",
   inputSchema: rankedStepOutputSchema,
   outputSchema: roadmapStepOutputSchema,
-  execute: async ({ inputData }) => {
+  execute: ({ inputData }) => {
     const roadmap = buildRoadmap({
       profile: inputData.profile,
       diagnostics: inputData.diagnostics,
@@ -108,13 +108,13 @@ const buildRoadmapStep = createStep({
       generatedAt: inputData.generatedAt,
       recommendations: inputData.recommendations,
     });
-    return {
+    return Promise.resolve({
       profile: inputData.profile,
       diagnostics: inputData.diagnostics,
       selectedServiceIds: inputData.selectedServiceIds,
       recommendations: inputData.recommendations,
       roadmap,
-    };
+    });
   },
 });
 
@@ -123,7 +123,7 @@ const assembleBriefStep = createStep({
   description: "Assemble the draft strategy brief and readiness assessment around the roadmap",
   inputSchema: roadmapStepOutputSchema,
   outputSchema: strategyPlanOutputSchema,
-  execute: async ({ inputData }) => {
+  execute: ({ inputData }) => {
     const strategyBrief = assembleStrategyBrief({
       profile: inputData.profile,
       diagnostics: inputData.diagnostics,
@@ -131,11 +131,11 @@ const assembleBriefStep = createStep({
       roadmap: inputData.roadmap,
       recommendations: inputData.recommendations,
     });
-    return {
+    return Promise.resolve({
       recommendations: inputData.recommendations,
       roadmap: inputData.roadmap,
       strategyBrief,
-    };
+    });
   },
 });
 
