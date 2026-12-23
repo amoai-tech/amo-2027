@@ -1,0 +1,29 @@
+src/mastra/strategy/state.ts
+  s_fb75f960787bba::t_c87fae191f3972 16-20,40,84-86,89,91,100-101,121,124-132,150-152,176-185,187,196-197,207-210
+tests/fixtures/strategy/helpers.mts
+  s_0a6a2d89cf12bd::t_ee257ce2ccc423 1-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "950b37cf7ca63a0a8c42ead50b1a30969410719a",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    },
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
