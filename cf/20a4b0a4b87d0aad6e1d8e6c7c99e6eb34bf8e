@@ -1,0 +1,16 @@
+src/lib/auth/session.ts
+  h_3704a4357ee52f 24-27,109-112,126-136,138-139
+tests/auth-session.test.mts
+  h_3704a4357ee52f 5,127-131,134-135,137-138,140-141,143,147,149-155,158-159,163,169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf20a4b0a4b87d0aad6e1d8e6c7c99e6eb34bf8e",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
