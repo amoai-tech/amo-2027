@@ -1,0 +1,22 @@
+src/lib/contracts/business-profile.ts
+  h_3704a4357ee52f 118-122
+src/lib/contracts/project.ts
+  h_3704a4357ee52f 133-144
+tests/contracts-review.test.mts
+  h_3704a4357ee52f 211-228
+tests/contracts-url.test.mts
+  h_3704a4357ee52f 28-29
+tests/fixtures/contracts/project.mts
+  h_3704a4357ee52f 15,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68d339beaf436cc835dd0e28184b60cc0e2a7377",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
