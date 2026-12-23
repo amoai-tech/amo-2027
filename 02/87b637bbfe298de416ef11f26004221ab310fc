@@ -1,0 +1,42 @@
+src/components/amo-wizard/form-controls.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/business-context-step.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/diagnostics-sections.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/diagnostics-step.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/recommendation-card.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/recommendations-step.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/steps/strategy-step.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/use-wizard-actions.ts
+  h_3704a4357ee52f 1
+src/components/amo-wizard/use-wizard-derived.ts
+  h_3704a4357ee52f 1
+src/components/amo-wizard/use-wizard-feedback.ts
+  h_3704a4357ee52f 1
+src/components/amo-wizard/use-wizard-load.ts
+  h_3704a4357ee52f 1
+src/components/amo-wizard/wizard-rail.tsx
+  h_3704a4357ee52f 1
+src/components/amo-wizard/wizard-step-body.tsx
+  h_3704a4357ee52f 1
+tests/amo-dashboard.test.mts
+  h_3704a4357ee52f 1
+tests/amo-wizard-state.test.mts
+  h_3704a4357ee52f 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0287b637bbfe298de416ef11f26004221ab310fc",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
