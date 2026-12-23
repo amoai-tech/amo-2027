@@ -1,0 +1,14 @@
+.codacy.yml
+  h_3704a4357ee52f 8,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d894f214b86b06ca691ab3bc28a1599b61d7095",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
