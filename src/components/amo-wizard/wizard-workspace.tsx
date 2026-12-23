@@ -1,0 +1,101 @@
+"use client";
+
+/**
+ * Wizard workspace layout: rail/stepper on the left, the active step card on
+ * the right. Composed from small presentational pieces; all state and actions
+ * are passed in from `WizardApp`.
+ */
+import type { RefObject } from "react";
+import type { WizardDraft } from "@/lib/contracts";
+import { AmoShell, FlagIcon } from "./amo-ui";
+import { WizardAlerts } from "./wizard-alerts";
+import { WizardRail } from "./wizard-rail";
+import { WizardStepBody } from "./wizard-step-body";
+import type { WizardActions } from "./use-wizard-actions";
+import type { WizardDerived } from "./use-wizard-derived";
+import type { WizardFeedback } from "./use-wizard-feedback";
+import { stepMeta, type ViewStep } from "./wizard-model";
+import ui from "./amo-ui.module.css";
+
+function WizardStepHeading({
+  step,
+  headingRef,
+}: {
+  step: ViewStep;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  const meta = stepMeta(step);
+  return (
+    <header className={ui.stepHeader}>
+      <p className={ui.eyebrow}>{meta.eyebrow}</p>
+      <h1 id="step-title" className={ui.stepTitle} ref={headingRef} tabIndex={-1}>
+        {meta.title}
+      </h1>
+      <p className={ui.stepLead}>{meta.lead}</p>
+    </header>
+  );
+}
+
+function WizardFooter({
+  revision,
+  busy,
+  onReset,
+}: {
+  revision: number;
+  busy: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <footer className={ui.cardFooter}>
+      <p className={ui.demoNote}>
+        <FlagIcon className={ui.noteIcon} />
+        Demo data · draft revision {revision} · stored in this browser only
+      </p>
+      <button type="button" className={ui.textButton} onClick={onReset} disabled={busy}>
+        Reset demo draft
+      </button>
+    </footer>
+  );
+}
+
+export interface WizardWorkspaceProps {
+  draft: WizardDraft;
+  viewStep: ViewStep;
+  derived: WizardDerived;
+  actions: WizardActions;
+  feedback: WizardFeedback;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}
+
+export function WizardWorkspace({
+  draft,
+  viewStep,
+  derived,
+  actions,
+  feedback,
+  headingRef,
+}: WizardWorkspaceProps) {
+  return (
+    <AmoShell active="wizard">
+      <div className={ui.wizardLayout}>
+        <WizardRail draft={draft} viewStep={viewStep} onNavigate={actions.goToStep} />
+        <section className={ui.card} aria-labelledby="step-title">
+          <WizardAlerts actionError={feedback.actionError} notice={feedback.notice} />
+          <WizardStepHeading step={viewStep} headingRef={headingRef} />
+          <WizardStepBody
+            draft={draft}
+            viewStep={viewStep}
+            derived={derived}
+            actions={actions}
+            busy={feedback.busy}
+          />
+          <WizardFooter
+            revision={draft.revision}
+            busy={feedback.busy !== null}
+            onReset={actions.resetDemo}
+          />
+        </section>
+      </div>
+    </AmoShell>
+  );
+}

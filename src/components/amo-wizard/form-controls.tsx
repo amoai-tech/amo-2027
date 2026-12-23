@@ -8,7 +8,7 @@
  */
 import type { ReactNode, RefObject } from "react";
 import type { FormErrors } from "@/lib/amo-wizard/errors";
-import { AlertIcon, ArrowLeftIcon, ArrowRightIcon } from "./amo-ui";
+import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, InfoIcon } from "./amo-ui";
 import ui from "./amo-ui.module.css";
 
 function describedBy(id: string, hint?: string, error?: string): string | undefined {
@@ -16,15 +16,7 @@ function describedBy(id: string, hint?: string, error?: string): string | undefi
   return ids.length > 0 ? ids.join(" ") : undefined;
 }
 
-function FieldShell({
-  id,
-  label,
-  hint,
-  error,
-  optional,
-  required,
-  children,
-}: {
+interface FieldShellProps {
   id: string;
   label: string;
   hint?: string;
@@ -32,7 +24,9 @@ function FieldShell({
   optional?: boolean;
   required?: boolean;
   children: ReactNode;
-}) {
+}
+
+function FieldShell({ id, label, hint, error, optional, required, children }: FieldShellProps) {
   return (
     <div className={ui.field}>
       <div className={ui.labelRow}>
@@ -58,6 +52,22 @@ function FieldShell({
   );
 }
 
+interface TextFieldProps {
+  id: string;
+  name?: string;
+  label: string;
+  value: string;
+  onChange: (_value: string) => void;
+  hint?: string;
+  error?: string;
+  optional?: boolean;
+  required?: boolean;
+  type?: "text" | "url" | "number";
+  inputMode?: "text" | "url" | "numeric" | "decimal";
+  placeholder?: string;
+  autoComplete?: string;
+}
+
 export function TextField({
   id,
   name,
@@ -72,32 +82,18 @@ export function TextField({
   inputMode,
   placeholder,
   autoComplete,
-  className,
-}: {
-  id: string;
-  name?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  hint?: string;
-  error?: string;
-  optional?: boolean;
-  required?: boolean;
-  type?: "text" | "url" | "number";
-  inputMode?: "text" | "url" | "numeric" | "decimal";
-  placeholder?: string;
-  autoComplete?: string;
-  className?: string;
-}) {
+}: TextFieldProps) {
   return (
     <FieldShell id={id} label={label} hint={hint} error={error} optional={optional} required={required}>
       <input
         id={id}
         name={name ?? id}
         type={type}
-        className={`${ui.input} ${error ? ui.invalid : ""} ${className ?? ""}`}
+        className={`${ui.input} ${error ? ui.invalid : ""}`}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
         placeholder={placeholder}
         autoComplete={autoComplete}
         inputMode={inputMode}
@@ -107,6 +103,20 @@ export function TextField({
       />
     </FieldShell>
   );
+}
+
+interface TextAreaFieldProps {
+  id: string;
+  name?: string;
+  label: string;
+  value: string;
+  onChange: (_value: string) => void;
+  hint?: string;
+  error?: string;
+  optional?: boolean;
+  required?: boolean;
+  rows?: number;
+  placeholder?: string;
 }
 
 export function TextAreaField({
@@ -121,19 +131,7 @@ export function TextAreaField({
   required,
   rows = 3,
   placeholder,
-}: {
-  id: string;
-  name?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  hint?: string;
-  error?: string;
-  optional?: boolean;
-  required?: boolean;
-  rows?: number;
-  placeholder?: string;
-}) {
+}: TextAreaFieldProps) {
   return (
     <FieldShell id={id} label={label} hint={hint} error={error} optional={optional} required={required}>
       <textarea
@@ -141,7 +139,9 @@ export function TextAreaField({
         name={name ?? id}
         className={`${ui.textarea} ${error ? ui.invalid : ""}`}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
         rows={rows}
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}
@@ -150,6 +150,18 @@ export function TextAreaField({
       />
     </FieldShell>
   );
+}
+
+interface SelectFieldProps {
+  id: string;
+  name?: string;
+  label: string;
+  value: string;
+  onChange: (_value: string) => void;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  hint?: string;
+  error?: string;
+  optional?: boolean;
 }
 
 export function SelectField({
@@ -162,17 +174,7 @@ export function SelectField({
   hint,
   error,
   optional,
-}: {
-  id: string;
-  name?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  hint?: string;
-  error?: string;
-  optional?: boolean;
-}) {
+}: SelectFieldProps) {
   return (
     <FieldShell id={id} label={label} hint={hint} error={error} optional={optional}>
       <select
@@ -180,7 +182,9 @@ export function SelectField({
         name={name ?? id}
         className={`${ui.select} ${error ? ui.invalid : ""}`}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, hint, error)}
       >
@@ -196,8 +200,7 @@ export function SelectField({
 
 /**
  * Error summary shown at the top of a step's form. Focused after a failed
- * submit; lists every field error with an anchor to the field where one
- * exists, and any form-level error (`_form`).
+ * submit; lists every field error and any form-level error (`_form`).
  */
 export function ErrorSummary({
   errors,
@@ -234,6 +237,35 @@ export function ErrorSummary({
   );
 }
 
+/**
+ * Shared tone-aware note for step intros and review banners. Keeps the icon +
+ * text layout identical across wizard steps.
+ */
+export function InfoNote({
+  tone = "info",
+  children,
+}: {
+  tone?: "info" | "launch" | "frozen";
+  children: ReactNode;
+}) {
+  const className = tone === "launch" ? ui.launchNote : tone === "frozen" ? ui.frozenNote : ui.infoNote;
+  return (
+    <p className={className}>
+      <InfoIcon className={ui.noteIcon} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+interface StepActionsProps {
+  busy: boolean;
+  busyLabel: string;
+  submitLabel: string;
+  onBack?: () => void;
+  note?: string;
+  submitDisabled?: boolean;
+}
+
 /** Primary + optional back action row for a step form. */
 export function StepActions({
   busy,
@@ -242,14 +274,7 @@ export function StepActions({
   onBack,
   note,
   submitDisabled,
-}: {
-  busy: boolean;
-  busyLabel: string;
-  submitLabel: string;
-  onBack?: () => void;
-  note?: string;
-  submitDisabled?: boolean;
-}) {
+}: StepActionsProps) {
   return (
     <div className={ui.formActions}>
       {note ? <p className={ui.actionsNote}>{note}</p> : null}

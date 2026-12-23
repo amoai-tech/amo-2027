@@ -39,6 +39,7 @@ import {
 } from "../src/lib/amo-wizard/demo";
 import { SERVICE_CATALOG, SERVICE_IDS } from "../src/lib/amo-wizard/catalog";
 import { AmoWizardError } from "../src/lib/amo-wizard/errors";
+import { formatBudget } from "../src/lib/amo-wizard/format";
 import { fixedUuid, jsonEqual } from "../src/lib/amo-wizard/util";
 
 function expectErrors(errors: Record<string, string>, ...keys: string[]) {
@@ -461,6 +462,30 @@ test("strategy ids are deterministic across regeneration", () => {
   const second = buildStrategyBrief({ profile, diagnostics, recommendations });
   assert.equal(jsonEqual(first, second), true);
   assert.equal(first.roadmap.phases[0].id, fixedUuid(201));
+});
+
+test("formatBudget renders every endpoint combination with the currency shown once", () => {
+  const cad = (minMinor: number | null, maxMinor: number | null) => ({ currency: "CAD", minMinor, maxMinor });
+  assert.equal(formatBudget(cad(null, 1200000)), "Up to CAD $12,000", "max-only must not duplicate the currency symbol");
+  assert.equal(formatBudget(cad(500000, null)), "From CAD $5,000");
+  assert.equal(formatBudget(cad(500000, 1200000)), "CAD $5,000 – $12,000");
+  assert.equal(formatBudget(cad(null, null)), "Budget not set yet");
+  assert.equal(formatBudget(cad(null, 0)), "Up to CAD $0");
+  // Cents are kept to two decimals; whole amounts drop them.
+  assert.equal(formatBudget(cad(null, 500050)), "Up to CAD $5,000.50");
+  assert.equal(formatBudget({ currency: "USD", minMinor: null, maxMinor: 500050 }), "Up to USD $5,000.50");
+  // Unknown currency codes fall back to the code with no symbol duplication.
+  assert.equal(formatBudget({ currency: "XYZ", minMinor: null, maxMinor: 1200000 }), "Up to XYZ 12,000");
+  assert.equal(formatBudget({ currency: "XYZ", minMinor: 100000, maxMinor: null }), "From XYZ 1,000");
+});
+
+test("jsonEqual ignores object key order but keeps array order (unchanged-save detection is stable)", () => {
+  assert.equal(jsonEqual({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }), true);
+  assert.equal(jsonEqual([{ a: 1, b: 2 }], [{ b: 2, a: 1 }]), true);
+  assert.equal(jsonEqual({ a: 1 }, { a: 2 }), false);
+  assert.equal(jsonEqual({ a: [1, 2] }, { a: [2, 1] }), false);
+  assert.equal(jsonEqual(null, { a: 1 }), false);
+  assert.equal(jsonEqual("text", "text"), true);
 });
 
 test("wizard draft validation accepts a prepared review built from these answers", () => {

@@ -166,13 +166,12 @@ export function BrandLink() {
  * primary navigation and a visible "Demo data" indicator, main landmark and
  * footer. `active` marks the current section with `aria-current="page"`.
  */
-export function AmoShell({
-  active,
-  children,
-}: {
+interface AmoShellProps {
   active: "wizard" | "dashboard";
   children: ReactNode;
-}) {
+}
+
+export function AmoShell({ active, children }: AmoShellProps) {
   return (
     <div className={ui.shell}>
       <a className={ui.skipLink} href="#amo-main">

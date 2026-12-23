@@ -34,17 +34,17 @@ import {
   type WizardDraft,
 } from "@/lib/contracts";
 import { buildApprovedProject, simulateDemoProgress } from "./approval";
-import { AmoWizardError, issuesFromZod, isAmoWizardError } from "./errors";
+import { AmoWizardError, issuesFromZod } from "./errors";
 import {
   createInitialDraft,
   markApproved,
   prepareReview,
   saveStep,
+  type SaveStepOptions,
   type StepSuggestion,
 } from "./state";
 import {
   clearStoredDraft,
-  createMemoryStorage,
   getBrowserStorage,
   readStoredDraft,
   readStoredProject,
@@ -86,7 +86,9 @@ function defaultCreateId(): string {
   return globalThis.crypto.randomUUID();
 }
 
-function invalidInput(error: { issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }> }): AmoWizardError {
+function invalidInput(error: {
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>;
+}): AmoWizardError {
   // The RPC-shaped input schema nests step answers under `answers`/`suggestions`;
   // strip that envelope so callers see contract field paths (`company.website`).
   return new AmoWizardError(
@@ -99,17 +101,68 @@ function invalidInput(error: { issues: ReadonlyArray<{ path: ReadonlyArray<Prope
   );
 }
 
-/**
- * Create the mock gateway. All methods are async to match the shape of a
- * server action / RPC call and to keep the UI's loading states honest.
- */
-export function createMockWizardGateway(options: MockWizardGatewayOptions = {}): WizardGateway {
-  const now = options.now ?? (() => new Date().toISOString());
-  const createId = options.createId ?? defaultCreateId;
-  const simulateProgress = options.simulateProgress ?? true;
+function notFoundError(): AmoWizardError {
+  return new AmoWizardError(
+    "NOT_FOUND",
+    "No saved draft was found in this browser. Reload the wizard to start a new draft.",
+  );
+}
 
-  const requireStorage = (): StorageLike => {
-    const storage = options.storage ?? getBrowserStorage();
+function sessionMismatchError(): AmoWizardError {
+  return new AmoWizardError(
+    "SESSION_MISMATCH",
+    "This draft was replaced by another session. Reload the wizard to continue with the latest draft.",
+  );
+}
+
+function alreadyApprovedError(): AmoWizardError {
+  return new AmoWizardError(
+    "ALREADY_APPROVED",
+    "This plan is already approved. Open the dashboard or start a new plan.",
+  );
+}
+
+function draftChangedError(): AmoWizardError {
+  return new AmoWizardError(
+    "REVISION_CONFLICT",
+    "Your draft changed since this form loaded. We reloaded the latest saved version — check it and try again.",
+  );
+}
+
+function reviewChangedError(): AmoWizardError {
+  return new AmoWizardError(
+    "REVISION_CONFLICT",
+    "Your plan changed since this review was prepared. Reload the draft and review the latest version.",
+  );
+}
+
+function approvalChangedError(): AmoWizardError {
+  return new AmoWizardError(
+    "REVISION_CONFLICT",
+    "Your plan changed since you reviewed it. Reload the draft and review the latest version before approving.",
+  );
+}
+
+/**
+ * Mock gateway backed by namespaced localStorage. Methods mirror the future
+ * RPC calls: revision/session checks, frozen-review approval and idempotent
+ * retries. They are async to match the shape of a server action / RPC call.
+ */
+class MockWizardGateway implements WizardGateway {
+  private readonly storageOption?: StorageLike;
+  private readonly now: () => string;
+  private readonly createId: () => string;
+  private readonly simulateProgress: boolean;
+
+  constructor(options: MockWizardGatewayOptions) {
+    this.storageOption = options.storage;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.createId = options.createId ?? defaultCreateId;
+    this.simulateProgress = options.simulateProgress ?? true;
+  }
+
+  private requireStorage(): StorageLike {
+    const storage = this.storageOption ?? getBrowserStorage();
     if (!storage) {
       throw new AmoWizardError(
         "STORAGE_UNAVAILABLE",
@@ -117,166 +170,68 @@ export function createMockWizardGateway(options: MockWizardGatewayOptions = {}):
       );
     }
     return storage;
-  };
+  }
 
-  const readDraftOrThrow = (storage: StorageLike): WizardDraft | null => {
+  private readDraftOrThrow(storage: StorageLike): WizardDraft | null {
     const result = readStoredDraft(storage);
-    if (result.status === "corrupt") {
-      throw new AmoWizardError("CORRUPT_STATE", result.reason);
-    }
+    if (result.status === "corrupt") throw new AmoWizardError("CORRUPT_STATE", result.reason);
     return result.status === "ok" ? result.draft : null;
-  };
+  }
 
-  const loadDraft: WizardGateway["loadDraft"] = async () => {
-    const storage = requireStorage();
-    return readDraftOrThrow(storage);
-  };
-
-  const startDraft: WizardGateway["startDraft"] = async () => {
-    const storage = requireStorage();
-    const existing = readDraftOrThrow(storage);
-    if (existing) return existing;
-    const fresh = createInitialDraft({ id: createId(), now: now() });
-    writeStoredDraft(storage, fresh, now());
-    return fresh;
-  };
-
-  const resetDraft: WizardGateway["resetDraft"] = async () => {
-    const storage = requireStorage();
-    clearStoredDraft(storage);
-    const fresh = createInitialDraft({ id: createId(), now: now() });
-    writeStoredDraft(storage, fresh, now());
-    return fresh;
-  };
-
-  const saveStepMethod: WizardGateway["saveStep"] = async (input) => {
-    const parsedInput = saveWizardStepInputSchema.safeParse(input);
-    if (!parsedInput.success) throw invalidInput(parsedInput.error);
-    const request = parsedInput.data;
-    const storage = requireStorage();
-    const draft = readDraftOrThrow(storage);
-    if (!draft) {
-      throw new AmoWizardError(
-        "NOT_FOUND",
-        "No saved draft was found in this browser. Reload the wizard to start a new draft.",
-      );
-    }
-    if (draft.id !== request.sessionId) {
-      throw new AmoWizardError(
-        "SESSION_MISMATCH",
-        "This draft was replaced by another session. Reload the wizard to continue with the latest draft.",
-      );
-    }
-    if (draft.revision !== request.expectedRevision) {
-      throw new AmoWizardError(
-        "REVISION_CONFLICT",
-        "Your draft changed since this form loaded. We reloaded the latest saved version — check it and try again.",
-      );
-    }
-
-    const stepOptions = {
-      now: now(),
-      ...(request.suggestions === undefined
-        ? {}
-        : { suggestions: request.suggestions as StepSuggestion }),
-    };
-    let next: WizardDraft;
-    switch (request.step) {
-      case 1:
-        next = saveStep(draft, { step: 1, answers: request.answers }, stepOptions);
-        break;
-      case 2:
-        next = saveStep(draft, { step: 2, answers: request.answers }, stepOptions);
-        break;
-      case 3:
-        next = saveStep(draft, { step: 3, answers: request.answers }, stepOptions);
-        break;
-      case 4:
-        next = saveStep(draft, { step: 4, answers: request.answers }, stepOptions);
-        break;
-    }
-    writeStoredDraft(storage, next, now());
-    return next;
-  };
-
-  const prepareReviewMethod: WizardGateway["prepareReview"] = async (input) => {
-    const parsedInput = prepareReviewInputSchema.safeParse(input);
-    if (!parsedInput.success) throw invalidInput(parsedInput.error);
-    const request = parsedInput.data;
-    const storage = requireStorage();
-    const draft = readDraftOrThrow(storage);
-    if (!draft) {
-      throw new AmoWizardError(
-        "NOT_FOUND",
-        "No saved draft was found in this browser. Reload the wizard to start a new draft.",
-      );
-    }
-    if (draft.id !== request.sessionId) {
-      throw new AmoWizardError(
-        "SESSION_MISMATCH",
-        "This draft was replaced by another session. Reload the wizard to continue with the latest draft.",
-      );
-    }
-    if (draft.status === "approved") {
-      throw new AmoWizardError(
-        "ALREADY_APPROVED",
-        "This plan is already approved. Open the dashboard or start a new plan.",
-      );
-    }
-    if (draft.revision !== request.expectedRevision) {
-      throw new AmoWizardError(
-        "REVISION_CONFLICT",
-        "Your plan changed since this review was prepared. Reload the draft and review the latest version.",
-      );
-    }
-    const next = prepareReview(draft, { now: now() });
-    writeStoredDraft(storage, next, now());
-    return next;
-  };
-
-  const approveMethod: WizardGateway["approve"] = async (input) => {
-    const parsedInput = approveWizardInputSchema.safeParse(input);
-    if (!parsedInput.success) throw invalidInput(parsedInput.error);
-    const request = parsedInput.data;
-    const storage = requireStorage();
-    const draft = readDraftOrThrow(storage);
-    if (!draft) {
-      throw new AmoWizardError(
-        "NOT_FOUND",
-        "No saved draft was found in this browser. Reload the wizard to start a new draft.",
-      );
-    }
-    if (draft.id !== request.sessionId) {
-      throw new AmoWizardError(
-        "SESSION_MISMATCH",
-        "This draft was replaced by another session. Reload the wizard to continue with the latest draft.",
-      );
-    }
-
-    const projectRead = readStoredProject(storage);
-    if (projectRead.status === "corrupt") {
+  private readProjectOrThrow(storage: StorageLike): ApprovedProjectSnapshot | null {
+    const result = readStoredProject(storage);
+    if (result.status === "corrupt") {
       throw new AmoWizardError(
         "CORRUPT_STATE",
         "The saved demo project is unreadable. Reset the demo data, then approve the plan again.",
       );
     }
-    const existing = projectRead.status === "ok" ? projectRead.project : null;
+    return result.status === "ok" ? result.project : null;
+  }
 
-    // Idempotent retry: the project for this session + revision already exists.
-    if (
-      draft.status === "approved" &&
-      existing &&
-      existing.sourceSessionId === draft.id &&
-      existing.sourceRevision === request.expectedRevision
-    ) {
-      return existing;
+  private requireDraft(storage: StorageLike, sessionId: string): WizardDraft {
+    const draft = this.readDraftOrThrow(storage);
+    if (!draft) throw notFoundError();
+    if (draft.id !== sessionId) throw sessionMismatchError();
+    return draft;
+  }
+
+  private applySaveStep(
+    draft: WizardDraft,
+    request: SaveWizardStepInput,
+    options: SaveStepOptions,
+  ): WizardDraft {
+    switch (request.step) {
+      case 1:
+        return saveStep(draft, { step: 1, answers: request.answers }, options);
+      case 2:
+        return saveStep(draft, { step: 2, answers: request.answers }, options);
+      case 3:
+        return saveStep(draft, { step: 3, answers: request.answers }, options);
+      case 4:
+        return saveStep(draft, { step: 4, answers: request.answers }, options);
     }
-    if (draft.status === "approved") {
-      throw new AmoWizardError(
-        "ALREADY_APPROVED",
-        "This plan is already approved. Open the dashboard or start a new plan.",
-      );
-    }
+  }
+
+  private matchesExisting(
+    project: ApprovedProjectSnapshot,
+    draft: WizardDraft,
+    expectedRevision: number,
+  ): boolean {
+    return project.sourceSessionId === draft.id && project.sourceRevision === expectedRevision;
+  }
+
+  /** Idempotent retry: the project for this session + revision already exists. */
+  private existingApprovedProject(
+    draft: WizardDraft,
+    existing: ApprovedProjectSnapshot | null,
+    expectedRevision: number,
+  ): ApprovedProjectSnapshot {
+    if (existing && this.matchesExisting(existing, draft, expectedRevision)) return existing;
+    throw alreadyApprovedError();
+  }
+
+  private assertReviewReady(draft: WizardDraft, expectedRevision: number): void {
     if (
       draft.status !== "review" ||
       draft.reviewedRevision === null ||
@@ -288,52 +243,122 @@ export function createMockWizardGateway(options: MockWizardGatewayOptions = {}):
         "Review the strategy brief before approving the plan.",
       );
     }
-    if (draft.revision !== request.expectedRevision || draft.reviewedRevision !== request.expectedRevision) {
-      throw new AmoWizardError(
-        "REVISION_CONFLICT",
-        "Your plan changed since you reviewed it. Reload the draft and review the latest version before approving.",
-      );
+    if (draft.revision !== expectedRevision || draft.reviewedRevision !== expectedRevision) {
+      throw approvalChangedError();
     }
+  }
 
-    // Recovery: a previous attempt committed the project but did not finish
-    // marking the draft (e.g. a storage write failed after the RPC succeeded).
-    if (
-      existing &&
-      existing.sourceSessionId === draft.id &&
-      existing.sourceRevision === request.expectedRevision
-    ) {
-      const recovered = markApproved(draft, { now: now() });
-      writeStoredDraft(storage, recovered, now());
-      return existing;
-    }
+  // Recovery: a previous attempt committed the project but did not finish
+  // marking the draft (e.g. a storage write failed after the RPC succeeded).
+  private recoverApproval(
+    storage: StorageLike,
+    draft: WizardDraft,
+    existing: ApprovedProjectSnapshot,
+  ): ApprovedProjectSnapshot {
+    const now = this.now();
+    const recovered = markApproved(draft, { now });
+    writeStoredDraft(storage, recovered, now);
+    return existing;
+  }
 
-    const approvedAt = now();
+  private commitProject(storage: StorageLike, draft: WizardDraft): ApprovedProjectSnapshot {
     const snapshot = draft.reviewSnapshot;
+    if (!snapshot) throw new AmoWizardError("APPROVAL_NOT_READY", "Review the strategy brief before approving the plan.");
+    const approvedAt = this.now();
     const built = buildApprovedProject(snapshot, {
-      id: createId(),
+      id: this.createId(),
       sourceSessionId: draft.id,
       approvedAt,
-      newId: createId,
+      newId: this.createId,
     });
-    const committed = simulateProgress ? simulateDemoProgress(built) : built;
+    const committed = this.simulateProgress ? simulateDemoProgress(built) : built;
     const approvedDraft = markApproved(draft, { now: approvedAt });
-
-    // Validate everything before writing (both writes validate against the
-    // contracts first), then persist project + draft. The real RPC does this
-    // atomically; the mock writes the project first and is retry-safe above.
+    // Validate both writes against the contracts first; the real RPC does this
+    // atomically. The mock writes the project first and is retry-safe above.
     writeStoredProject(storage, committed, approvedAt);
     writeStoredDraft(storage, approvedDraft, approvedAt);
     return committed;
-  };
+  }
 
-  return {
-    loadDraft,
-    startDraft,
-    saveStep: saveStepMethod,
-    prepareReview: prepareReviewMethod,
-    approve: approveMethod,
-    resetDraft,
-  };
+  async loadDraft(): Promise<WizardDraft | null> {
+    return this.readDraftOrThrow(this.requireStorage());
+  }
+
+  async startDraft(): Promise<WizardDraft> {
+    const storage = this.requireStorage();
+    const existing = this.readDraftOrThrow(storage);
+    if (existing) return existing;
+    const now = this.now();
+    const fresh = createInitialDraft({ id: this.createId(), now });
+    writeStoredDraft(storage, fresh, now);
+    return fresh;
+  }
+
+  async resetDraft(): Promise<WizardDraft> {
+    const storage = this.requireStorage();
+    clearStoredDraft(storage);
+    const now = this.now();
+    const fresh = createInitialDraft({ id: this.createId(), now });
+    writeStoredDraft(storage, fresh, now);
+    return fresh;
+  }
+
+  async saveStep(input: SaveWizardStepInput): Promise<WizardDraft> {
+    const parsedInput = saveWizardStepInputSchema.safeParse(input);
+    if (!parsedInput.success) throw invalidInput(parsedInput.error);
+    const request = parsedInput.data;
+    const storage = this.requireStorage();
+    const draft = this.requireDraft(storage, request.sessionId);
+    if (draft.revision !== request.expectedRevision) throw draftChangedError();
+    const options: SaveStepOptions = {
+      now: this.now(),
+      ...(request.suggestions === undefined
+        ? {}
+        : { suggestions: request.suggestions as StepSuggestion }),
+    };
+    const next = this.applySaveStep(draft, request, options);
+    writeStoredDraft(storage, next, options.now ?? this.now());
+    return next;
+  }
+
+  async prepareReview(input: PrepareReviewInput): Promise<WizardDraft> {
+    const parsedInput = prepareReviewInputSchema.safeParse(input);
+    if (!parsedInput.success) throw invalidInput(parsedInput.error);
+    const request = parsedInput.data;
+    const storage = this.requireStorage();
+    const draft = this.requireDraft(storage, request.sessionId);
+    if (draft.status === "approved") throw alreadyApprovedError();
+    if (draft.revision !== request.expectedRevision) throw reviewChangedError();
+    const now = this.now();
+    const next = prepareReview(draft, { now });
+    writeStoredDraft(storage, next, now);
+    return next;
+  }
+
+  async approve(input: ApproveWizardInput): Promise<ApprovedProjectSnapshot> {
+    const parsedInput = approveWizardInputSchema.safeParse(input);
+    if (!parsedInput.success) throw invalidInput(parsedInput.error);
+    const request = parsedInput.data;
+    const storage = this.requireStorage();
+    const draft = this.requireDraft(storage, request.sessionId);
+    const existing = this.readProjectOrThrow(storage);
+    if (draft.status === "approved") {
+      return this.existingApprovedProject(draft, existing, request.expectedRevision);
+    }
+    this.assertReviewReady(draft, request.expectedRevision);
+    if (existing && this.matchesExisting(existing, draft, request.expectedRevision)) {
+      return this.recoverApproval(storage, draft, existing);
+    }
+    return this.commitProject(storage, draft);
+  }
+}
+
+/**
+ * Create the mock gateway. All methods are async to match the shape of a
+ * server action / RPC call and to keep the UI's loading states honest.
+ */
+export function createMockWizardGateway(options: MockWizardGatewayOptions = {}): WizardGateway {
+  return new MockWizardGateway(options);
 }
 
 let defaultGateway: WizardGateway | null = null;
@@ -346,11 +371,4 @@ let defaultGateway: WizardGateway | null = null;
 export function getWizardGateway(): WizardGateway {
   defaultGateway ??= createMockWizardGateway();
   return defaultGateway;
-}
-
-/** Error helper for the UI: any throwable -> user-safe message. */
-export function toUserMessage(error: unknown): string {
-  if (isAmoWizardError(error)) return error.message;
-  if (error instanceof Error && error.message.trim() !== "") return error.message;
-  return "Something went wrong. Please try again.";
 }

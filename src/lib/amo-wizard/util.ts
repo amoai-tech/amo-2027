@@ -23,9 +23,28 @@ export function fixedUuid(n: number): string {
   return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 }
 
-/** Stable deep equality for contract-parsed values (deterministic key order). */
+/** Recursively sort object keys so equality does not depend on key insertion order. */
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    const source = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(source).sort()) sorted[key] = canonicalize(source[key]);
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Key-order-independent deep equality for contract values.
+ *
+ * Unchanged-save detection and snapshot comparison must not depend on object
+ * key insertion order: a server/JSON round-trip can reorder keys, and a naive
+ * `JSON.stringify` comparison would misread the same answer as a change (bump
+ * the revision and drop a frozen review). Arrays stay order-sensitive.
+ */
 export function jsonEqual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(canonicalize(a)) === JSON.stringify(canonicalize(b));
 }
 
 /** De-duplicate strings while preserving first-seen order. */

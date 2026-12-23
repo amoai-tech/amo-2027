@@ -63,8 +63,6 @@ export interface SaveStepOptions extends StepOptions {
   suggestions?: StepSuggestion;
 }
 
-const STEP_KEYS = { 1: "step1", 2: "step2", 3: "step3", 4: "step4" } as const;
-
 function nowIso(options?: StepOptions): string {
   return options?.now ?? new Date().toISOString();
 }
@@ -132,13 +130,25 @@ function setSuggestion(
   }
 }
 
+function getSuggestion(suggestions: WizardSuggestions, step: StepNumber): StepSuggestion | undefined {
+  switch (step) {
+    case 1:
+      return suggestions.step1;
+    case 2:
+      return suggestions.step2;
+    case 3:
+      return suggestions.step3;
+    case 4:
+      return suggestions.step4;
+  }
+}
+
 /** Keep suggestion channels for steps <= `maxStep` only. */
 function pruneSuggestions(suggestions: WizardSuggestions, maxStep: number): WizardSuggestions {
   const next: WizardSuggestions = {};
   for (let step = 1; step <= maxStep; step += 1) {
-    const key = STEP_KEYS[step as StepNumber];
-    const value = suggestions[key];
-    if (value !== undefined) setSuggestion(next, step as StepNumber, value as StepSuggestion);
+    const value = getSuggestion(suggestions, step as StepNumber);
+    if (value !== undefined) setSuggestion(next, step as StepNumber, value);
   }
   return next;
 }
@@ -194,6 +204,64 @@ export function createInitialDraft(options?: { id?: string; now?: string }): Wiz
   return parsed.data;
 }
 
+function assertStepOrder(draft: WizardDraft, step: StepNumber): void {
+  if (step > draft.currentStep) {
+    throw new AmoWizardError(
+      "STEP_NOT_READY",
+      `Save step ${draft.currentStep} before moving on to step ${step}.`,
+    );
+  }
+  for (let earlier = 1; earlier < step; earlier += 1) {
+    if (getAnswer(draft.answers, earlier as StepNumber) === undefined) {
+      throw new AmoWizardError("STEP_NOT_READY", `Step ${earlier} must be saved before step ${step}.`);
+    }
+  }
+}
+
+function buildChangedCandidate(
+  draft: WizardDraft,
+  step: StepNumber,
+  parsedAnswer: StepAnswer,
+  now: string,
+): WizardDraft {
+  // Keep only the contiguous prefix before this step, then the new answer.
+  const nextAnswers: WizardAnswers = {};
+  for (let earlier = 1; earlier < step; earlier += 1) {
+    setAnswer(nextAnswers, earlier as StepNumber, getAnswer(draft.answers, earlier as StepNumber) as StepAnswer);
+  }
+  setAnswer(nextAnswers, step, parsedAnswer);
+  return {
+    ...draft,
+    currentStep: Math.min(step + 1, 4) as WizardStep,
+    status: "draft",
+    revision: draft.revision + 1,
+    answers: nextAnswers,
+    // Stale suggestions for dropped downstream steps cannot survive; keep
+    // suggestions up to the saved step (they are bound to an older revision).
+    suggestions: pruneSuggestions(draft.suggestions, step),
+    reviewedRevision: null,
+    reviewSnapshot: null,
+    approvedAt: null,
+    updatedAt: now,
+  };
+}
+
+function buildUnchangedCandidate(
+  draft: WizardDraft,
+  step: StepNumber,
+  parsedAnswer: StepAnswer,
+  now: string,
+): WizardDraft {
+  const nextAnswers: WizardAnswers = { ...draft.answers };
+  setAnswer(nextAnswers, step, parsedAnswer);
+  return {
+    ...draft,
+    currentStep: Math.max(draft.currentStep, Math.min(step + 1, 4)) as WizardStep,
+    answers: nextAnswers,
+    updatedAt: now,
+  };
+}
+
 /**
  * Save a step answer (the client-side equivalent of `save_wizard_step`).
  *
@@ -217,76 +285,21 @@ export function saveStep(
       "This plan is already approved. Start a new plan to make changes.",
     );
   }
-  if (input.step > parsedDraft.currentStep) {
-    throw new AmoWizardError(
-      "STEP_NOT_READY",
-      `Save step ${parsedDraft.currentStep} before moving on to step ${input.step}.`,
-    );
-  }
-  for (let earlier = 1; earlier < input.step; earlier += 1) {
-    if (getAnswer(parsedDraft.answers, earlier as StepNumber) === undefined) {
-      throw new AmoWizardError(
-        "STEP_NOT_READY",
-        `Step ${earlier} must be saved before step ${input.step}.`,
-      );
-    }
-  }
-
+  assertStepOrder(parsedDraft, input.step);
   const parsedAnswer = parseStepAnswer(input);
   const previous = getAnswer(parsedDraft.answers, input.step);
   const changed = previous === undefined || !jsonEqual(previous, parsedAnswer);
   const now = nowIso(options);
 
-  let nextAnswers: WizardAnswers = {};
-  let nextCurrentStep: WizardStep;
-  let nextRevision = parsedDraft.revision;
-  let nextSuggestions: WizardSuggestions = parsedDraft.suggestions;
-  let nextStatus = parsedDraft.status;
-  let nextReviewedRevision = parsedDraft.reviewedRevision;
-  let nextReviewSnapshot = parsedDraft.reviewSnapshot;
-
-  if (changed) {
-    // Keep only the contiguous prefix before this step, then the new answer.
-    for (let earlier = 1; earlier < input.step; earlier += 1) {
-      const earlierKey = STEP_KEYS[earlier as StepNumber];
-      setAnswer(nextAnswers, earlier as StepNumber, parsedDraft.answers[earlierKey] as StepAnswer);
-    }
-    setAnswer(nextAnswers, input.step, parsedAnswer);
-    nextRevision = parsedDraft.revision + 1;
-    nextCurrentStep = Math.min(input.step + 1, 4) as WizardStep;
-    nextStatus = "draft";
-    nextReviewedRevision = null;
-    nextReviewSnapshot = null;
-    // Stale suggestions for dropped downstream steps cannot survive; keep
-    // suggestions up to the saved step (they are bound to an older revision).
-    nextSuggestions = pruneSuggestions(parsedDraft.suggestions, input.step);
-  } else {
-    nextAnswers = { ...parsedDraft.answers };
-    setAnswer(nextAnswers, input.step, parsedAnswer);
-    nextCurrentStep = Math.max(
-      parsedDraft.currentStep,
-      Math.min(input.step + 1, 4),
-    ) as WizardStep;
-  }
+  let candidate = changed
+    ? buildChangedCandidate(parsedDraft, input.step, parsedAnswer, now)
+    : buildUnchangedCandidate(parsedDraft, input.step, parsedAnswer, now);
 
   if (options?.suggestions !== undefined) {
-    const next = { ...nextSuggestions };
-    setSuggestion(next, input.step, options.suggestions);
-    nextSuggestions = next;
+    const nextSuggestions = { ...candidate.suggestions };
+    setSuggestion(nextSuggestions, input.step, options.suggestions);
+    candidate = { ...candidate, suggestions: nextSuggestions };
   }
-
-  const candidate: WizardDraft = {
-    ...parsedDraft,
-    currentStep: nextCurrentStep,
-    status: nextStatus,
-    revision: nextRevision,
-    answers: nextAnswers,
-    suggestions: nextSuggestions,
-    reviewedRevision: nextReviewedRevision,
-    reviewSnapshot: nextReviewSnapshot,
-    approvedAt: null,
-    updatedAt: now,
-  };
 
   const parsedNext = wizardDraftSchema.safeParse(candidate);
   if (!parsedNext.success) {
@@ -297,6 +310,27 @@ export function saveStep(
     );
   }
   return parsedNext.data;
+}
+
+function assertReviewable(draft: WizardDraft): {
+  step1: BusinessProfile;
+  step2: Diagnostics;
+  step3: RecommendationSet;
+  step4: StrategyBrief;
+} {
+  if (draft.currentStep !== 4) {
+    throw new AmoWizardError("REVIEW_NOT_READY", "Complete all four steps before preparing the review.");
+  }
+  const { step1, step2, step3, step4 } = draft.answers;
+  if (!step1 || !step2 || !step3 || !step4) {
+    throw new AmoWizardError(
+      "REVIEW_NOT_READY",
+      step4
+        ? "Save the earlier steps before preparing the review."
+        : "Save the strategy brief before preparing the review.",
+    );
+  }
+  return { step1, step2, step3, step4 };
 }
 
 /**
@@ -315,22 +349,7 @@ export function prepareReview(draft: WizardDraft, options?: StepOptions): Wizard
     );
   }
   if (parsedDraft.status === "review") return parsedDraft;
-
-  if (parsedDraft.currentStep !== 4) {
-    throw new AmoWizardError(
-      "REVIEW_NOT_READY",
-      "Complete all four steps before preparing the review.",
-    );
-  }
-  const { step1, step2, step3, step4 } = parsedDraft.answers;
-  if (!step1 || !step2 || !step3 || !step4) {
-    throw new AmoWizardError(
-      "REVIEW_NOT_READY",
-      step4
-        ? "Save the earlier steps before preparing the review."
-        : "Save the strategy brief before preparing the review.",
-    );
-  }
+  const { step1, step2, step3, step4 } = assertReviewable(parsedDraft);
 
   const now = nowIso(options);
   const snapshot = buildReviewSnapshot({

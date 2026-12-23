@@ -123,32 +123,52 @@ export interface RecommendationSetResult {
  * guessing: every proposal must be accepted or rejected, and at least one
  * service must be accepted so there is something to plan.
  */
+function decisionFor(
+  decisions: RecommendationDecisions,
+  serviceId: string,
+): RecommendationDecision | undefined {
+  for (const [key, value] of Object.entries(decisions)) {
+    if (key === serviceId) return value;
+  }
+  return undefined;
+}
+
+function tryDecide(
+  proposal: RecommendationDraft,
+  decisions: RecommendationDecisions,
+): { recommendation?: Recommendation; error?: string } {
+  const decision = decisionFor(decisions, proposal.serviceId);
+  if (decision !== "accepted" && decision !== "rejected") {
+    return { error: "Accept or reject this service." };
+  }
+  const parsed = recommendationSchema.safeParse({ ...proposal, decision });
+  if (!parsed.success) {
+    return { error: "This recommendation could not be validated. Refresh and try again." };
+  }
+  return { recommendation: parsed.data };
+}
+
 export function buildRecommendationSet(
   proposals: ReadonlyArray<RecommendationDraft>,
   decisions: RecommendationDecisions,
 ): RecommendationSetResult {
-  const errors: FormErrors = {};
   if (proposals.length === 0) {
     return { errors: { _form: "No services are available to choose from." } };
   }
+  const fieldErrors: Array<[string, string]> = [];
   const chosen: Recommendation[] = [];
   for (const proposal of proposals) {
-    const decision = decisions[proposal.serviceId];
-    if (decision !== "accepted" && decision !== "rejected") {
-      errors[`decision:${proposal.serviceId}`] = "Accept or reject this service.";
+    const outcome = tryDecide(proposal, decisions);
+    if (outcome.error) {
+      fieldErrors.push([`decision:${proposal.serviceId}`, outcome.error]);
       continue;
     }
-    const parsed = recommendationSchema.safeParse({ ...proposal, decision });
-    if (!parsed.success) {
-      errors[`decision:${proposal.serviceId}`] = "This recommendation could not be validated. Refresh and try again.";
-      continue;
-    }
-    chosen.push(parsed.data);
+    if (outcome.recommendation) chosen.push(outcome.recommendation);
   }
-  if (Object.keys(errors).length === 0 && !chosen.some((item) => item.decision === "accepted")) {
-    errors._form = "Accept at least one service so there is something to plan.";
+  if (fieldErrors.length > 0) return { errors: Object.fromEntries(fieldErrors) };
+  if (!chosen.some((item) => item.decision === "accepted")) {
+    return { errors: { _form: "Accept at least one service so there is something to plan." } };
   }
-  if (Object.keys(errors).length > 0) return { errors };
   const parsedSet = recommendationSetSchema.safeParse({ schemaVersion: 1, recommendations: chosen });
   if (!parsedSet.success) {
     return {
@@ -165,14 +185,16 @@ export function decisionsFromRecommendationSet(
   set: RecommendationSet | undefined,
   proposals: ReadonlyArray<RecommendationDraft>,
 ): RecommendationDecisions {
-  const decisions: RecommendationDecisions = {};
-  if (!set) return decisions;
+  if (!set) return {};
   const byService = new Map(set.recommendations.map((item) => [item.serviceId, item.decision]));
+  const entries: Array<[string, RecommendationDecision]> = [];
   for (const proposal of proposals) {
     const decision = byService.get(proposal.serviceId);
-    if (decision === "accepted" || decision === "rejected") decisions[proposal.serviceId] = decision;
+    if (decision === "accepted" || decision === "rejected") {
+      entries.push([proposal.serviceId, decision]);
+    }
   }
-  return decisions;
+  return Object.fromEntries(entries);
 }
 
 /** Convenience: accepted recommendations in saved order. */

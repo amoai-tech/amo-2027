@@ -104,6 +104,32 @@ function writeEnvelope(storage: StorageLike, key: string, data: unknown, savedAt
   }
 }
 
+function corruptEnvelope(reason: string): EnvelopeRead {
+  return { status: "corrupt", reason };
+}
+
+function parseEnvelope(raw: string): EnvelopeRead {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return corruptEnvelope("The saved demo data is not valid JSON.");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return corruptEnvelope("The saved demo data has an unexpected shape.");
+  }
+  const envelope = parsed as Partial<StoredEnvelope>;
+  if (envelope.namespace !== STORAGE_NAMESPACE || envelope.version !== STORAGE_VERSION) {
+    return corruptEnvelope(
+      "The saved demo data uses an unsupported storage version. Reset the demo data to continue.",
+    );
+  }
+  if (!("data" in envelope) || envelope.data === undefined) {
+    return corruptEnvelope("The saved demo data is missing its payload.");
+  }
+  return { status: "ok", data: envelope.data };
+}
+
 export function readEnvelope(storage: StorageLike, key: string): EnvelopeRead {
   let raw: string | null;
   try {
@@ -115,26 +141,7 @@ export function readEnvelope(storage: StorageLike, key: string): EnvelopeRead {
     );
   }
   if (raw === null) return { status: "missing" };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { status: "corrupt", reason: "The saved demo data is not valid JSON." };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { status: "corrupt", reason: "The saved demo data has an unexpected shape." };
-  }
-  const envelope = parsed as Partial<StoredEnvelope>;
-  if (envelope.namespace !== STORAGE_NAMESPACE || envelope.version !== STORAGE_VERSION) {
-    return {
-      status: "corrupt",
-      reason: "The saved demo data uses an unsupported storage version. Reset the demo data to continue.",
-    };
-  }
-  if (!("data" in envelope) || envelope.data === undefined) {
-    return { status: "corrupt", reason: "The saved demo data is missing its payload." };
-  }
-  return { status: "ok", data: envelope.data };
+  return parseEnvelope(raw);
 }
 
 function clearKey(storage: StorageLike, key: string): void {

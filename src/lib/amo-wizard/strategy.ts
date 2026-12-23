@@ -48,18 +48,19 @@ function phaseTitle(position: 1 | 2 | 3): string {
   return "Review and optimise";
 }
 
-function readinessSummary(
-  profile: BusinessProfile,
-  diagnostics: Diagnostics,
-  accepted: ReadonlyArray<AcceptedEntry>,
-  rejected: ReadonlyArray<Recommendation>,
-): {
+type ReadinessOutcome = {
   level: ReadinessLevel;
   rationale: string;
   risks: Risk[];
   prerequisites: string[];
   scope: { included: string[]; excluded: string[] };
-} {
+};
+
+function readinessRationale(
+  profile: BusinessProfile,
+  diagnostics: Diagnostics,
+  accepted: ReadonlyArray<AcceptedEntry>,
+): string {
   const { readiness } = diagnostics;
   const company = profile.company.name ?? "The agency";
   const parts: string[] = [`${company} reports ${readiness.level} readiness`];
@@ -69,11 +70,14 @@ function readinessSummary(
   if (readiness.teamCapacity) parts.push(`team capacity is ${readiness.teamCapacity}`);
   if (readiness.processClarity) parts.push(`process clarity is ${readiness.processClarity}`);
   const acceptedNames = accepted.map((item) => item.entry.name).join(", ");
-  const rationale = clip(
+  return clip(
     `${parts.join(", ")}. The plan starts with ${acceptedNames} and keeps each phase small so the agency can review progress every week before expanding.`,
     1000,
   );
+}
 
+function readinessRisks(diagnostics: Diagnostics): Risk[] {
+  const { readiness } = diagnostics;
   const risks: Risk[] = [];
   if (readiness.level !== "high") {
     risks.push({
@@ -94,16 +98,25 @@ function readinessSummary(
     severity: "low",
     mitigation: "Agree one handoff rule and review it at the end of week one.",
   });
+  return risks;
+}
 
-  const prerequisites = uniqueStrings([
+function readinessPrerequisites(accepted: ReadonlyArray<AcceptedEntry>): string[] {
+  return uniqueStrings([
     "Agency owner approves the launch scope and success measures",
     ...accepted.map((item) => item.entry.prerequisite),
     "A named launch owner is available for the weekly review",
   ]).map((item) => clip(item, 200));
+}
 
+function readinessExcluded(
+  accepted: ReadonlyArray<AcceptedEntry>,
+  rejected: ReadonlyArray<Recommendation>,
+  diagnostics: Diagnostics,
+): string[] {
   const acceptedIds = new Set(accepted.map((item) => item.entry.serviceId));
   const constraintsText = diagnostics.constraints.join(" ").toLocaleLowerCase("en");
-  const excluded = uniqueStrings([
+  return uniqueStrings([
     ...rejected.map((item) => {
       const name = getCatalogService(item.serviceId)?.name ?? item.serviceId;
       return clip(`${name} (not selected)`, 1000);
@@ -116,67 +129,88 @@ function readinessSummary(
       : []),
     "Billing or pricing changes",
   ]);
+}
 
+function readinessSummary(
+  profile: BusinessProfile,
+  diagnostics: Diagnostics,
+  accepted: ReadonlyArray<AcceptedEntry>,
+  rejected: ReadonlyArray<Recommendation>,
+): ReadinessOutcome {
   return {
-    level: readiness.level,
-    rationale,
-    risks,
-    prerequisites,
+    level: diagnostics.readiness.level,
+    rationale: readinessRationale(profile, diagnostics, accepted),
+    risks: readinessRisks(diagnostics),
+    prerequisites: readinessPrerequisites(accepted),
     scope: {
       included: accepted.map((item) => clip(item.entry.scopeIncluded, 1000)),
-      excluded,
+      excluded: readinessExcluded(accepted, rejected, diagnostics),
     },
   };
 }
 
-function buildRoadmap(accepted: ReadonlyArray<AcceptedEntry>): {
-  roadmap: StrategyBrief["roadmap"];
-  nextAction: string;
-} {
-  // Deterministic unique ids (phases 201-203, milestones 301+, criteria 401+,
-  // tasks 601+). Task ids are assigned while building so they are unique
-  // across phases.
-  let taskCounter = 601;
-  const nextTask = (title: string, dueDate: string): RoadmapTask => ({
-    id: fixedUuid(taskCounter++),
-    position: 1,
+type NextTaskId = () => string;
+
+function phaseIdFor(position: 1 | 2 | 3): string {
+  switch (position) {
+    case 1:
+      return PHASE_IDS[0];
+    case 2:
+      return PHASE_IDS[1];
+    case 3:
+      return PHASE_IDS[2];
+  }
+}
+
+function phaseTargetDate(position: 1 | 2 | 3): string {
+  switch (position) {
+    case 1:
+      return ROADMAP_DATES.phases[1];
+    case 2:
+      return ROADMAP_DATES.phases[2];
+    case 3:
+      return ROADMAP_DATES.phases[3];
+  }
+}
+
+function taskDueDate(position: 1 | 2 | 3): string {
+  switch (position) {
+    case 1:
+      return ROADMAP_DATES.tasks[1];
+    case 2:
+      return ROADMAP_DATES.tasks[2];
+    case 3:
+      return ROADMAP_DATES.tasks[3];
+  }
+}
+
+function finalizePhase(
+  position: 1 | 2 | 3,
+  titles: ReadonlyArray<string>,
+  accepted: ReadonlyArray<AcceptedEntry>,
+  nextTaskId: NextTaskId,
+): RoadmapPhase {
+  const tasks: RoadmapTask[] = titles.map((title, index) => ({
+    id: nextTaskId(),
+    position: index + 1,
     title: clip(title, 200),
     status: "todo",
-    dueDate,
+    dueDate: taskDueDate(position),
     completedAt: null,
-  });
-  const finalizePhase = (
-    position: 1 | 2 | 3,
-    titles: ReadonlyArray<string>,
-  ): RoadmapPhase => {
-    const tasks = titles.map((title) => nextTask(title, ROADMAP_DATES.tasks[position]));
-    return {
-      id: PHASE_IDS[position - 1],
-      position,
-      title: phaseTitle(position),
-      targetDate: ROADMAP_DATES.phases[position],
-      status: "planned",
-      serviceIds: accepted.map((item) => item.entry.serviceId),
-      tasks: tasks.map((task, index) => ({ ...task, position: index + 1 })),
-    };
+  }));
+  return {
+    id: phaseIdFor(position),
+    position,
+    title: phaseTitle(position),
+    targetDate: phaseTargetDate(position),
+    status: "planned",
+    serviceIds: accepted.map((item) => item.entry.serviceId),
+    tasks,
   };
+}
 
-  const phase1 = finalizePhase(1, [
-    "Confirm the launch owner and weekly review cadence",
-    "Agree success measures with the agency owner",
-    ...accepted.flatMap((item) => item.entry.setupTasks),
-  ]);
-  const phase2 = finalizePhase(2, [
-    "Run the launch checklist with the pilot team",
-    ...accepted.flatMap((item) => item.entry.launchTasks),
-    "Test escalation and handoff with the pilot team",
-  ]);
-  const phase3 = finalizePhase(3, [
-    "Hold the first monthly review and update the plan",
-    ...accepted.flatMap((item) => item.entry.reviewTasks),
-  ]);
-
-  const milestones: Milestone[] = [
+function buildMilestones(accepted: ReadonlyArray<AcceptedEntry>): Milestone[] {
+  return [
     {
       id: fixedUuid(301),
       title: "Discovery complete and setup approved",
@@ -206,8 +240,10 @@ function buildRoadmap(accepted: ReadonlyArray<AcceptedEntry>): {
       phaseId: PHASE_IDS[1],
     })),
   ];
+}
 
-  const successCriteria: SuccessCriterion[] = [
+function buildSuccessCriteria(accepted: ReadonlyArray<AcceptedEntry>): SuccessCriterion[] {
+  return [
     ...accepted.map((item, index) => ({
       id: fixedUuid(421 + index),
       description: clip(item.entry.successCriterion.description, 1000),
@@ -220,13 +256,53 @@ function buildRoadmap(accepted: ReadonlyArray<AcceptedEntry>): {
       description: "The launch owner signs off the first monthly review and agrees the next step",
     },
   ];
+}
+
+function buildRoadmap(accepted: ReadonlyArray<AcceptedEntry>): {
+  roadmap: StrategyBrief["roadmap"];
+  nextAction: string;
+} {
+  // Deterministic unique ids (phases 201-203, milestones 301+, criteria 401+,
+  // tasks 601+). Task ids are assigned while building so they are unique
+  // across phases.
+  let taskCounter = 601;
+  const nextTaskId: NextTaskId = () => fixedUuid(taskCounter++);
+  const phase1 = finalizePhase(
+    1,
+    [
+      "Confirm the launch owner and weekly review cadence",
+      "Agree success measures with the agency owner",
+      ...accepted.flatMap((item) => item.entry.setupTasks),
+    ],
+    accepted,
+    nextTaskId,
+  );
+  const phase2 = finalizePhase(
+    2,
+    [
+      "Run the launch checklist with the pilot team",
+      ...accepted.flatMap((item) => item.entry.launchTasks),
+      "Test escalation and handoff with the pilot team",
+    ],
+    accepted,
+    nextTaskId,
+  );
+  const phase3 = finalizePhase(
+    3,
+    [
+      "Hold the first monthly review and update the plan",
+      ...accepted.flatMap((item) => item.entry.reviewTasks),
+    ],
+    accepted,
+    nextTaskId,
+  );
 
   return {
     roadmap: {
       schemaVersion: 1,
       phases: accepted.length === 0 ? [phase1] : [phase1, phase2, phase3],
-      milestones,
-      successCriteria,
+      milestones: buildMilestones(accepted),
+      successCriteria: buildSuccessCriteria(accepted),
     },
     nextAction: phase1.tasks[0]?.title ?? "Confirm the launch owner and weekly review cadence",
   };
@@ -243,6 +319,48 @@ export interface BuildStrategyInput {
  * Build the personalised strategy brief from saved step 1-3 answers.
  * Accepted services drive the roadmap; rejected services are excluded scope.
  */
+function resolveAcceptedEntries(accepted: ReadonlyArray<Recommendation>): AcceptedEntry[] {
+  const entries: AcceptedEntry[] = [];
+  for (const recommendation of accepted) {
+    const entry = getCatalogService(recommendation.serviceId);
+    if (!entry) {
+      throw new AmoWizardError(
+        "INVALID_INPUT",
+        `Service "${recommendation.serviceId}" is not in the demo catalog.`,
+      );
+    }
+    entries.push({ recommendation, entry, index: entries.length });
+  }
+  return entries;
+}
+
+function buildExecutiveSummary(
+  profile: BusinessProfile,
+  diagnostics: Diagnostics,
+  accepted: ReadonlyArray<AcceptedEntry>,
+  readinessLevel: ReadinessLevel,
+  nextAction: string,
+): string {
+  const company = profile.company.name ?? "The agency";
+  const objective = clip(
+    profile.objectives[0] ?? diagnostics.goals[0] ?? "respond to enquiries faster",
+    150,
+  );
+  const acceptedNames = accepted.map((item) => item.entry.name).join(", ");
+  return clip(
+    `${company} is focused on "${objective}". The plan starts with ${acceptedNames}, with a ${readinessLevel} readiness assessment and a phased roadmap reviewed after each phase. The first action is: ${nextAction}.`,
+    1000,
+  );
+}
+
+function buildAssumptions(accepted: ReadonlyArray<AcceptedEntry>): string[] {
+  return uniqueStrings([
+    ...accepted.flatMap((item) => item.entry.assumptions),
+    "The agency owner reviews pilot progress weekly",
+    "The pilot runs for four weeks before a wider rollout",
+  ]).map((item) => clip(item, 1000));
+}
+
 export function buildStrategyBrief(input: BuildStrategyInput): StrategyBrief {
   const { profile, diagnostics } = input;
   const accepted = acceptedRecommendations(input.recommendations);
@@ -253,47 +371,24 @@ export function buildStrategyBrief(input: BuildStrategyInput): StrategyBrief {
     );
   }
   const rejected = input.recommendations.filter((item) => item.decision === "rejected");
-
-  const acceptedEntries: AcceptedEntry[] = [];
-  for (const recommendation of accepted) {
-    const entry = getCatalogService(recommendation.serviceId);
-    if (!entry) {
-      throw new AmoWizardError(
-        "INVALID_INPUT",
-        `Service "${recommendation.serviceId}" is not in the demo catalog.`,
-      );
-    }
-    acceptedEntries.push({ recommendation, entry, index: acceptedEntries.length });
-  }
-
+  const acceptedEntries = resolveAcceptedEntries(accepted);
   const { roadmap, nextAction } = buildRoadmap(acceptedEntries);
   const readiness = readinessSummary(profile, diagnostics, acceptedEntries, rejected);
 
-  const company = profile.company.name ?? "The agency";
-  const objective = clip(
-    profile.objectives[0] ?? diagnostics.goals[0] ?? "respond to enquiries faster",
-    150,
-  );
-  const acceptedNames = acceptedEntries.map((item) => item.entry.name).join(", ");
-  const executiveSummary = clip(
-    `${company} is focused on "${objective}". The plan starts with ${acceptedNames}, with a ${readiness.level} readiness assessment and a phased roadmap reviewed after each phase. The first action is: ${nextAction}.`,
-    1000,
-  );
-
-  const assumptions = uniqueStrings([
-    ...acceptedEntries.flatMap((item) => item.entry.assumptions),
-    "The agency owner reviews pilot progress weekly",
-    "The pilot runs for four weeks before a wider rollout",
-  ]).map((item) => clip(item, 1000));
-
   const candidate = {
     schemaVersion: 1 as const,
-    executiveSummary,
+    executiveSummary: buildExecutiveSummary(
+      profile,
+      diagnostics,
+      acceptedEntries,
+      readiness.level,
+      nextAction,
+    ),
     selectedServiceIds: acceptedEntries.map((item) => item.entry.serviceId),
     readiness,
     roadmap,
     nextAction,
-    assumptions,
+    assumptions: buildAssumptions(acceptedEntries),
   };
 
   const parsed = strategyBriefSchema.safeParse(candidate);

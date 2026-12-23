@@ -20,31 +20,31 @@ import {
 import { getServiceDisplay } from "@/lib/amo-wizard/catalog";
 import { formatBudget, formatIsoDate, formatIsoDateTime } from "@/lib/amo-wizard/format";
 
-export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  active: "Active",
-  paused: "Paused",
-  complete: "Complete",
-  archived: "Archived",
-};
+export const PROJECT_STATUS_LABELS: ReadonlyMap<ProjectStatus, string> = new Map<ProjectStatus, string>([
+  ["active", "Active"],
+  ["paused", "Paused"],
+  ["complete", "Complete"],
+  ["archived", "Archived"],
+]);
 
-export const PHASE_STATUS_LABELS: Record<PhaseStatus, string> = {
-  planned: "Planned",
-  in_progress: "In progress",
-  complete: "Complete",
-};
+export const PHASE_STATUS_LABELS: ReadonlyMap<PhaseStatus, string> = new Map<PhaseStatus, string>([
+  ["planned", "Planned"],
+  ["in_progress", "In progress"],
+  ["complete", "Complete"],
+]);
 
-export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  todo: "To do",
-  doing: "In progress",
-  done: "Done",
-  canceled: "Canceled",
-};
+export const TASK_STATUS_LABELS: ReadonlyMap<TaskStatus, string> = new Map<TaskStatus, string>([
+  ["todo", "To do"],
+  ["doing", "In progress"],
+  ["done", "Done"],
+  ["canceled", "Canceled"],
+]);
 
-export const READINESS_LEVEL_LABELS: Record<ReadinessLevel, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
+export const READINESS_LEVEL_LABELS: ReadonlyMap<ReadinessLevel, string> = new Map<ReadinessLevel, string>([
+  ["low", "Low"],
+  ["medium", "Medium"],
+  ["high", "High"],
+]);
 
 export interface DashboardServiceView {
   serviceId: string;
@@ -170,6 +170,94 @@ function phaseSummary(progress: ProjectProgress): string {
   return `${progress.completed} of ${progress.total} tasks done`;
 }
 
+type DashboardBrief = ApprovedProjectSnapshot["approvedBrief"]["strategyBrief"];
+
+function buildPhaseView(phase: ApprovedProjectSnapshot["phases"][number]): DashboardPhaseView {
+  const phaseProgress = computeProjectProgress([phase]);
+  return {
+    id: phase.id,
+    position: phase.position,
+    title: phase.title,
+    status: phase.status,
+    statusLabel: PHASE_STATUS_LABELS.get(phase.status) ?? phase.status,
+    targetDate: phase.targetDate ?? null,
+    targetLabel: formatIsoDate(phase.targetDate),
+    services: (phase.serviceIds ?? []).map((serviceId) => getServiceDisplay(serviceId)),
+    tasks: phase.tasks.map((task) => ({
+      id: task.id,
+      position: task.position,
+      title: task.title,
+      status: task.status,
+      statusLabel: TASK_STATUS_LABELS.get(task.status) ?? task.status,
+      dueDate: task.dueDate ?? null,
+      dueLabel: formatIsoDate(task.dueDate),
+      isCanceled: task.status === "canceled",
+      isDone: task.status === "done",
+    })),
+    progress: phaseProgress,
+    progressSummary: phaseSummary(phaseProgress),
+  };
+}
+
+/**
+ * Milestones live in the frozen brief and reference the approved roadmap's
+ * phase ids; the project's phase rows are re-issued ids. Resolve by position
+ * so the label is correct for both roadmap and committed-project ids.
+ */
+function buildPhaseTitleIndex(project: ApprovedProjectSnapshot): Map<string, string> {
+  const index = new Map<string, string>();
+  const roadmapPhases = project.approvedBrief.strategyBrief.roadmap.phases;
+  for (const phase of roadmapPhases) index.set(phase.id, phase.title);
+  project.phases.forEach((phase, position) => {
+    index.set(phase.id, phase.title);
+    const roadmapPhase = roadmapPhases.at(position);
+    if (roadmapPhase) index.set(roadmapPhase.id, phase.title);
+  });
+  return index;
+}
+
+function buildMilestoneViews(
+  brief: DashboardBrief,
+  phaseTitleById: ReadonlyMap<string, string>,
+): DashboardMilestoneView[] {
+  return brief.roadmap.milestones.map((milestone) => ({
+    id: milestone.id,
+    title: milestone.title,
+    description: milestone.description ?? null,
+    targetDate: milestone.targetDate ?? null,
+    targetLabel: formatIsoDate(milestone.targetDate),
+    phaseTitle: milestone.phaseId ? (phaseTitleById.get(milestone.phaseId) ?? null) : null,
+  }));
+}
+
+function buildCriterionViews(brief: DashboardBrief): DashboardCriterionView[] {
+  return brief.roadmap.successCriteria.map((criterion) => ({
+    id: criterion.id,
+    description: criterion.description,
+    metric: criterion.metric ?? null,
+    target: criterion.target ?? null,
+    serviceName: criterion.serviceId ? getServiceDisplay(criterion.serviceId).name : null,
+  }));
+}
+
+function buildReadinessView(brief: DashboardBrief): DashboardView["readiness"] {
+  const { readiness } = brief;
+  return {
+    level: readiness.level,
+    levelLabel: READINESS_LEVEL_LABELS.get(readiness.level) ?? readiness.level,
+    rationale: readiness.rationale,
+    risks: readiness.risks.map((risk) => ({
+      description: risk.description,
+      severity: risk.severity,
+      severityLabel: risk.severity.charAt(0).toUpperCase() + risk.severity.slice(1),
+      mitigation: risk.mitigation ?? null,
+    })),
+    prerequisites: readiness.prerequisites,
+    scopeIncluded: readiness.scope.included,
+    scopeExcluded: readiness.scope.excluded,
+  };
+}
+
 /**
  * Build the complete dashboard view model from an approved project snapshot.
  * Never throws for unknown service ids or optional data; see module comment.
@@ -178,72 +266,11 @@ export function buildDashboardView(project: ApprovedProjectSnapshot): DashboardV
   const snapshot = project.approvedBrief;
   const { strategyBrief, diagnostics, profile } = snapshot;
   const progress = computeProjectProgress(project.phases);
-  // Milestones live in the frozen brief and reference the approved roadmap's
-  // phase ids; the project's phase rows are re-issued ids. Resolve by position
-  // so the label is correct for both roadmap and committed-project ids.
-  const phaseTitleById = new Map<string, string>();
-  for (const phase of strategyBrief.roadmap.phases) phaseTitleById.set(phase.id, phase.title);
-  for (const [index, phase] of project.phases.entries()) {
-    phaseTitleById.set(phase.id, phase.title);
-    const roadmapPhase = strategyBrief.roadmap.phases[index];
-    if (roadmapPhase) phaseTitleById.set(roadmapPhase.id, phase.title);
-  }
-
-  const phases: DashboardPhaseView[] = project.phases.map((phase) => {
-    const phaseProgress = computeProjectProgress([phase]);
-    return {
-      id: phase.id,
-      position: phase.position,
-      title: phase.title,
-      status: phase.status,
-      statusLabel: PHASE_STATUS_LABELS[phase.status],
-      targetDate: phase.targetDate ?? null,
-      targetLabel: formatIsoDate(phase.targetDate),
-      services: (phase.serviceIds ?? []).map((serviceId) => getServiceDisplay(serviceId)),
-      tasks: phase.tasks.map((task) => ({
-        id: task.id,
-        position: task.position,
-        title: task.title,
-        status: task.status,
-        statusLabel: TASK_STATUS_LABELS[task.status],
-        dueDate: task.dueDate ?? null,
-        dueLabel: formatIsoDate(task.dueDate),
-        isCanceled: task.status === "canceled",
-        isDone: task.status === "done",
-      })),
-      progress: phaseProgress,
-      progressSummary: phaseSummary(phaseProgress),
-    };
-  });
-
-  const selectedServices: DashboardServiceView[] = strategyBrief.selectedServiceIds.map((serviceId) =>
-    getServiceDisplay(serviceId),
-  );
-
-  const milestones: DashboardMilestoneView[] = strategyBrief.roadmap.milestones.map((milestone) => ({
-    id: milestone.id,
-    title: milestone.title,
-    description: milestone.description ?? null,
-    targetDate: milestone.targetDate ?? null,
-    targetLabel: formatIsoDate(milestone.targetDate),
-    phaseTitle: milestone.phaseId ? (phaseTitleById.get(milestone.phaseId) ?? null) : null,
-  }));
-
-  const successCriteria: DashboardCriterionView[] = strategyBrief.roadmap.successCriteria.map((criterion) => ({
-    id: criterion.id,
-    description: criterion.description,
-    metric: criterion.metric ?? null,
-    target: criterion.target ?? null,
-    serviceName: criterion.serviceId ? getServiceDisplay(criterion.serviceId).name : null,
-  }));
-
-  const acceptedNames = new Set(strategyBrief.selectedServiceIds);
-
   return {
     projectId: project.id,
     name: project.name,
     status: project.status,
-    statusLabel: PROJECT_STATUS_LABELS[project.status],
+    statusLabel: PROJECT_STATUS_LABELS.get(project.status) ?? project.status,
     approvedAt: project.approvedAt,
     approvedLabel: formatIsoDateTime(project.approvedAt) ?? "—",
     sourceRevision: project.sourceRevision,
@@ -259,26 +286,13 @@ export function buildDashboardView(project: ApprovedProjectSnapshot): DashboardV
     progressSummary: progressSummaryFor(progress),
     progressAriaLabel: progressAriaLabelFor(progress),
     hasTasks: progress.total > 0,
-    phases,
-    selectedServices,
-    milestones,
-    successCriteria,
-    readiness: {
-      level: strategyBrief.readiness.level,
-      levelLabel: READINESS_LEVEL_LABELS[strategyBrief.readiness.level],
-      rationale: strategyBrief.readiness.rationale,
-      risks: strategyBrief.readiness.risks.map((risk) => ({
-        description: risk.description,
-        severity: risk.severity,
-        severityLabel: risk.severity.charAt(0).toUpperCase() + risk.severity.slice(1),
-        mitigation: risk.mitigation ?? null,
-      })),
-      prerequisites: strategyBrief.readiness.prerequisites,
-      scopeIncluded: strategyBrief.readiness.scope.included,
-      scopeExcluded: strategyBrief.readiness.scope.excluded,
-    },
+    phases: project.phases.map((phase) => buildPhaseView(phase)),
+    selectedServices: strategyBrief.selectedServiceIds.map((serviceId) => getServiceDisplay(serviceId)),
+    milestones: buildMilestoneViews(strategyBrief, buildPhaseTitleIndex(project)),
+    successCriteria: buildCriterionViews(strategyBrief),
+    readiness: buildReadinessView(strategyBrief),
     assumptions: strategyBrief.assumptions,
-    scopeServiceCount: acceptedNames.size,
+    scopeServiceCount: new Set(strategyBrief.selectedServiceIds).size,
     taskCounts: {
       total: progress.total,
       completed: progress.completed,
