@@ -1,0 +1,14 @@
+docs/ai/model-compatibility.md
+  h_3704a4357ee52f 3,5-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4eb8ad9844e2429077e368bbee03efd331c16f73",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
