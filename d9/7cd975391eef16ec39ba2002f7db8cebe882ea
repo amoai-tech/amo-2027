@@ -1,0 +1,21 @@
+src/app/auth/actions/sign-up/route.ts
+  s_0a6a2d89cf12bd::t_d0f7cba25bb34d 29,31-36,38-43,45-52,54-64
+src/app/auth/page.tsx
+  s_0a6a2d89cf12bd::t_23478b22e45034 4-5,24,30-32,35,40,44-45,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d97cd975391eef16ec39ba2002f7db8cebe882ea",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
