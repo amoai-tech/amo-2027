@@ -51,7 +51,7 @@ function readinessRationale(
 ): string {
   const readiness = diagnostics.readiness;
   return clip(
-    `Saved diagnostics report ${readiness.level} readiness (data maturity ${readiness.dataMaturity ?? "not stated"}, team capacity ${readiness.teamCapacity ?? "not stated"}, process clarity ${readiness.processClarity ?? "not stated"}). ${serviceCount} selected service${serviceCount === 1 ? "" : "s"} depend on ${prerequisiteCount} prerequisite${prerequisiteCount === 1 ? "" : "s"}; the customer must confirm scope and explicitly approve the reviewed roadmap before kickoff.`,
+    `Saved diagnostics report ${readiness.level} readiness (data maturity ${readiness.dataMaturity ?? "not stated"}, team capacity ${readiness.teamCapacity ?? "not stated"}, process clarity ${readiness.processClarity ?? "not stated"}). ${serviceCount} selected service${serviceCount === 1 ? "" : "s"} ${serviceCount === 1 ? "depends" : "depend"} on ${prerequisiteCount} prerequisite${prerequisiteCount === 1 ? "" : "s"}; the customer must confirm scope and explicitly approve the reviewed roadmap before kickoff.`,
     1000,
   );
 }

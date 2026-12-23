@@ -13,7 +13,7 @@
  *   approval stay with the wizard review/approval RPCs (AMO-41), never the
  *   agent.
  *
- * Persistence seam: the store interface is Promise-friendly, so a Supabase (or
+ * Persistence seam: the store interface is Promise-based, so a Supabase (or
  * any other async) implementation can be injected on the request context under
  * `STRATEGY_STORE_KEY`. Writes use compare-and-set (`set(userId, state,
  * expectedRevision)`): a store must reject the write with
