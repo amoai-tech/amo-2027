@@ -1,0 +1,7 @@
+---
+# Preserve pinned upstream changelogs; exclude only Markdownlint on these files.
+engines:
+  markdownlint:
+    exclude_paths:
+      - ".agents/skills/supabase/CHANGELOG.md"
+      - ".agents/skills/supabase-postgres-best-practices/CHANGELOG.md"
