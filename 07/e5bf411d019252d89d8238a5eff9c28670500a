@@ -1,0 +1,18 @@
+package-lock.json
+  h_3704a4357ee52f 42
+package.json
+  h_3704a4357ee52f 53,67-69
+tests/mastra-compatibility.test.mts
+  h_3704a4357ee52f 11-12,93-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07e5bf411d019252d89d8238a5eff9c28670500a",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
