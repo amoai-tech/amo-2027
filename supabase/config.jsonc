@@ -269,7 +269,11 @@
       // If enabled, users need to confirm their email address before signing in.
       "enable_confirmations": false,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
+      // AMO-38: enabled to match the hosted requirement (a recovery/OTP session
+      // counts as a recent sign-in). The app also requires a recovery/OTP `amr`
+      // claim for /auth/reset-password. Restart (`supabase stop && supabase
+      // start`) for this local config change to take effect.
+      "secure_password_change": true,
       // If enabled, users will need to provide their current password to change their password, unless
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,

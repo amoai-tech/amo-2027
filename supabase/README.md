@@ -11,9 +11,13 @@ Quick start (local disposable stack only; Supabase CLI 3.7.0, Docker running):
 supabase start
 supabase db reset     # migrations + seed; replay twice to prove idempotency
 supabase migration list
+supabase test db      # 7 files / 251 assertions (baseline 14 + AMO-39 237)
 npm run db:types      # regenerate src/lib/supabase/database.types.ts
 supabase stop
 ```
+
+AMO-39 core schema, RLS, grants and the writer handoff are documented in
+[`docs/development/data-model.md`](../docs/development/data-model.md).
 
 - `supabase/config.jsonc` is the CLI 3.7.0 config (JSONC). Do not run
   `supabase init --force` here; it replaces the config.
