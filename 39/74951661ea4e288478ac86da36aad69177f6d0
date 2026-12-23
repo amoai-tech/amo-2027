@@ -1,0 +1,57 @@
+docs/auth.md
+  s_0a6a2d89cf12bd::t_4c2206f4e567a4 34,36-37,41-42,45-47,52,63,65,68,94-107,177-180,191-195,198-201,217-224,245-252,263-271
+scripts/verify-auth-local.mts
+  s_0a6a2d89cf12bd::t_86bad8a647b2ed 11-12,15-16,316-331,362,368-373,376,382-383,545-592,624-630,688-692
+src/app/auth/_components/email-request-form.tsx
+  s_0a6a2d89cf12bd::t_1eb76ef9473843 1-77
+src/app/auth/actions/resend-confirmation/route.ts
+  s_0a6a2d89cf12bd::t_afbac73e214246 1-69
+src/app/auth/actions/reset-password/route.ts
+  s_0a6a2d89cf12bd::t_3382551b45e586 15,27-33,53-59
+src/app/auth/actions/sign-in/route.ts
+  s_0a6a2d89cf12bd::t_e0248110b505ed 2,59-62
+src/app/auth/actions/sign-up/route.ts
+  s_0a6a2d89cf12bd::t_2bbef7e209c212 62-64
+src/app/auth/forgot-password/page.tsx
+  s_0a6a2d89cf12bd::t_8bf3d4b8208b9d 2,26,29-35
+src/app/auth/page.tsx
+  s_0a6a2d89cf12bd::t_b5b7c42a5a345f 4-8,31-32,41-53
+src/app/auth/resend-confirmation/page.tsx
+  s_0a6a2d89cf12bd::t_8f3746c121e3db 1-37
+src/app/auth/reset-password/page.tsx
+  s_0a6a2d89cf12bd::t_d8d43d0937d4ba 16,54-59,61
+src/lib/auth/errors.ts
+  s_0a6a2d89cf12bd::t_1e31166348c67d 1-27
+src/lib/auth/messages.ts
+  s_0a6a2d89cf12bd::t_ea1a93fc662b9d 12-13,50-51
+src/lib/auth/require-user.ts
+  s_0a6a2d89cf12bd::t_e5cde6b6ef21a0 3-7,11-22,24,35,48-49,60-64,71-93
+src/lib/auth/session.ts
+  s_0a6a2d89cf12bd::t_4b614604b41df8 16-23,93-125
+supabase/config.jsonc
+  s_0a6a2d89cf12bd::t_7f8bc427dfb387 272-276
+tests/auth-boundaries.test.mts
+  s_0a6a2d89cf12bd::t_fd468553885b3b 99-140
+tests/auth-errors.test.mts
+  s_0a6a2d89cf12bd::t_6a1339c4cc652d 1-48
+tests/auth-messages.test.mts
+  s_0a6a2d89cf12bd::t_81b5ea1d71e8cb 35
+tests/auth-session.test.mts
+  s_0a6a2d89cf12bd::t_be2407366685fd 4,6,125-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3974951661ea4e288478ac86da36aad69177f6d0",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "unknown"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
