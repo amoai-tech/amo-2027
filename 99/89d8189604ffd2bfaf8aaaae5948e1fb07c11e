@@ -1,0 +1,37 @@
+docs/development/data-model.md
+  s_0a6a2d89cf12bd::t_6406fc459479de 12,14,104-105,114-122,129-132,144-145,161-171,215-218,254-258,270,308,315,319-323,338-343,350-360
+docs/development/database.md
+  s_0a6a2d89cf12bd::t_110c017678df2d 25-27,67,166-170,211,224,369,382-385,393,397-400,418-425
+supabase/README.md
+  s_0a6a2d89cf12bd::t_67c81b52df130b 14
+supabase/migrations/20261223000002_core_schema_and_rls.sql
+  s_0a6a2d89cf12bd::t_7ee6615db41064 2-3,23-26,244-246,290-314,317,319-321,356-361,381-385,530-534
+supabase/tests/schema_test.sql
+  s_fb75f960787bba::t_3840bfd214be83 170-171,194-196,198,210-212,222,229-230,251,257
+supabase/tests/wizard_sessions_rls_test.sql
+  s_0a6a2d89cf12bd::t_655910639b9c96 2-5,7,26-31,113,115-162,196-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9989d8189604ffd2bfaf8aaaae5948e1fb07c11e",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    },
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
