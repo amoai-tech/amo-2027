@@ -1,8 +1,10 @@
-# Database — local Supabase baseline (AMO-37)
+# Database — local Supabase baseline (AMO-37) and core schema/RLS (AMO-39)
 
-Status: **local baseline implemented and replayed**. This document covers the
-disposable local Supabase stack only. Hosted/preview provisioning is **not**
-approved or performed by AMO-37.
+Status: **local baseline implemented and replayed; AMO-39 core schema, RLS and
+grants implemented and verified on the local stack** (see
+[`data-model.md`](./data-model.md)). This document covers the disposable local
+Supabase stack only. Hosted/preview provisioning is **not** approved or
+performed by AMO-37/39.
 
 ## 1. Scope and non-goals
 
@@ -18,12 +20,18 @@ AMO-37 delivers:
 - `src/lib/supabase/database.types.ts`: generated types placeholder (public
   schema has no tables yet, so the generated types are intentionally empty).
 
+AMO-39 (implemented — see [`data-model.md`](./data-model.md)) adds
+`supabase/migrations/20261223000002_core_schema_and_rls.sql` (five owner-scoped
+tables, composite ownership FKs, CHECKs, indexes, `updated_at`/`completed_at`
+triggers, RLS, grants and `private.current_owner_id()`), six pgTAP test files
+and the regenerated `src/lib/supabase/database.types.ts`.
+
 Owned by later tasks (do **not** duplicate here):
 
 | Task | Owns |
 | --- | --- |
 | AMO-38 | `@supabase/ssr` / `@supabase/supabase-js` pins, `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts`, auth routes and login-capable test users |
-| AMO-39 | `supabase/migrations/20261222000002_core_schema_and_rls.sql`: the five core tables, composite FKs, indexes, triggers, RLS, explicit grants/revokes, helper-role policies, pgTAP tests, regenerated types |
+| AMO-39 | **Delivered** as `20261223000002_core_schema_and_rls.sql` (plan §7.13 listed `20261222000002`): five core tables, composite FKs, indexes, triggers, RLS, grants, writer policies, pgTAP tests, regenerated types — see [`data-model.md`](./data-model.md) |
 | AMO-40/41 | migrations 0003/0004: `private` SECURITY DEFINER helpers, `ALTER FUNCTION ... OWNER TO amo_app_writer`, public SECURITY INVOKER wrappers, `start_wizard` / `save_wizard_step` / `prepare_review` / `approve_wizard` |
 | AMO-42 | full isolation/recovery certification and `supabase/tests/**` coverage |
 | AMO-77 | deterministic demo fixtures beyond the placeholder seed users |
@@ -50,11 +58,14 @@ Owned by later tasks (do **not** duplicate here):
 | --- | --- |
 | `supabase/config.jsonc` | Local project config (CLI 3.7.0 generates JSONC, not TOML) |
 | `supabase/migrations/20261222000001_private_writer_role_and_defaults.sql` | Role, `private` schema, revokes, default privileges (no tables) |
+| `supabase/migrations/20261223000002_core_schema_and_rls.sql` | AMO-39 five tables, constraints, indexes, triggers, RLS, grants, `private.current_owner_id()` |
 | `supabase/seed.sql` | Local-only synthetic placeholder `auth.users` A/B; no credentials |
 | `supabase/.gitignore` | Generated; ignores `.temp/`, `.branches/`, local env files |
 | `supabase/README.md` | Local directory orientation |
 | `src/lib/supabase/database.types.ts` | Generated types (public schema only); regenerate after migrations |
+| `supabase/tests/*_test.sql` | Baseline (14) + six AMO-39 pgTAP files (225) = 239 assertions |
 | `docs/development/database.md` | This runbook |
+| `docs/development/data-model.md` | AMO-39 tables/constraints/RLS/grants, writer handoff, EXPLAIN/API/test evidence |
 | `package.json` scripts | `db:reset`, `db:types`, `test:db` |
 
 Local CLI state (`supabase/.temp/`, `supabase/.branches/`, `supabase/signing_keys.json`)
@@ -144,21 +155,28 @@ For future objects created by `postgres` (the migration runner):
 
 ### 5.4 AMO-39/40/41 checklist (not done here)
 
-- AMO-39: create tables/RLS/triggers; `REVOKE ALL` per table from
-  `PUBLIC/anon/authenticated` (+ `service_role` unless explicitly needed);
-  `GRANT SELECT` to `authenticated` only; role-specific policies for
-  `amo_app_writer` (including SELECT policies needed by `UPDATE`/`FOR UPDATE`/
-  `RETURNING`); no `auth.uid() is null` branches; no `raw_user_meta_data` for
-  authorization; explicit helper-role grants (no UPDATE/DELETE on approved
-  snapshots).
-- AMO-40/41: `private` helpers with `SET search_path = ''`, fully qualified
+- **AMO-39 — done** (see [`data-model.md`](./data-model.md)): tables/RLS/
+  triggers/indexes/grants/policies; `REVOKE ALL` per table from
+  `PUBLIC/anon/authenticated/service_role`; `GRANT SELECT` to `authenticated`
+  only; owner-scoped policies for `authenticated` (SELECT) and
+  `amo_app_writer` (SELECT/INSERT/UPDATE, including the SELECT/UPDATE policies
+  needed for `FOR UPDATE`/`RETURNING`); no `auth.uid() is null` branches; no
+  `raw_user_meta_data`; column-level writer UPDATE grants keep approved
+  briefs, phase/task structure and `owner_id` immutable; no DELETE grants.
+- **AMO-40/41:** `private` helpers with `SET search_path = ''`, fully qualified
   names, `ALTER FUNCTION ... OWNER TO amo_app_writer`, `REVOKE ALL ON FUNCTION
   ... FROM PUBLIC, anon, authenticated, service_role`, then `GRANT EXECUTE` to
-  `authenticated` only for the wrapper chain. Verify `auth.uid()` is executable
-  as `amo_app_writer` and that `private.*` is unreachable via the Data API.
+  `authenticated` only for the wrapper chain. **Derive the owner with
+  `private.current_owner_id()` (not `auth.uid()`) inside helpers:** the postgres
+  runner cannot grant `USAGE` on the `supabase_admin`-owned `auth` schema, so
+  `auth.uid()` fails as `amo_app_writer` (`permission denied for schema auth`).
+  `private.current_owner_id()` is a SECURITY INVOKER claim reader (same JWT
+  GUCs as `auth.uid()`) executable only by the writer. Verify `private.*` is
+  unreachable via the Data API.
 - Regenerate types with `npm run db:types` after schema changes and commit the
   diff.
-- Add pgTAP tests under `supabase/tests/` (AMO-39/42); see §6.4.
+- Add pgTAP tests under `supabase/tests/` (AMO-39/42); see
+  [`data-model.md`](./data-model.md) §7.
 
 ## 6. Local workflow
 
@@ -185,7 +203,7 @@ supabase migration list
 # regenerate types atomically (temp file + mv; never truncates on failure)
 npm run db:types           # scripts/generate-db-types.sh
 
-# pgTAP baseline security tests (14 assertions)
+# pgTAP tests: baseline (14) + AMO-39 (225) = 239 assertions
 supabase test db           # or: npm run test:db
 
 # stop local containers (rollback of local stack)
@@ -197,10 +215,14 @@ Notes:
 - `db reset` runs `supabase/migrations/*.sql` in filename order and then
   `supabase/seed.sql`. It is **local-only**; never pass `--remote`.
 - `supabase gen types` defaults to the local stack. Do not add `--remote` here.
-- `supabase test db` runs `supabase/tests/baseline_security_test.sql` (14
-  assertions) and should exit 0 with `Result: PASS`; a `NOTESTS` or failure is
-  now a regression, not the expected state. `db:types` writes to a temp file
-  and only replaces `src/lib/supabase/database.types.ts` on success.
+- `supabase test db` runs all files in `supabase/tests/`: baseline (14) plus six
+  AMO-39 files (225) = **7 files / 239 assertions**; it should exit 0 with
+  `Result: PASS`. A `NOTESTS` or failure is now a regression, not the expected
+  state. AMO-39 tests impersonate `authenticated`/`anon`/`amo_app_writer` with
+  `SET LOCAL ROLE` + `SET LOCAL request.jwt.claims`; writer tests grant the
+  role membership and `extensions` USAGE transaction-locally (rolled back).
+  `db:types` writes to a temp file and only replaces
+  `src/lib/supabase/database.types.ts` on success.
 - If Docker is unavailable, preserve the exact error, keep the committed
   baseline files, and replay on a machine with Docker:
   `supabase start && supabase db reset && supabase db reset && supabase migration list`.
@@ -328,6 +350,43 @@ Post-reset SQL verification (as `postgres`; after both resets):
 Local stack was left running after replay for follow-up verification; stop it
 with `supabase stop` when finished. No remote connection/link was created.
 
+### 8.1 AMO-39 core schema and RLS replay evidence (2026-12-23, America/Bogota)
+
+Environment: `/home/sk/amo-wt/primary-rls`, branch `feat/amo-2027-rls` (base
+merged `main` `ac35c06`), Supabase CLI 3.7.0, Node v22.23.3, local stack only
+(no remote link/push/reset; legacy `ebciz…` untouched). Design, EXPLAIN plans
+and PostgREST A/B/anon evidence: [`data-model.md`](./data-model.md).
+
+| Command | Result |
+| --- | --- |
+| `supabase db reset` (twice) | exit 0 both times; applied `20261222000001` then `20261223000002`, seeded A/B |
+| `supabase migration list` | Local = Local DB for both migrations |
+| `supabase test db` | **PASS** — 7 files, **239 assertions** (baseline 14 + AMO-39 225) |
+| `npm run db:types` | exit 0; five tables + relationships in `src/lib/supabase/database.types.ts`; private functions not exposed |
+| `npm test` | **37/37 pass** |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run build` | exit 0 |
+
+Post-reset SQL/API verification (all local):
+
+- `pg_policies`: 20 policies (5 authenticated SELECT + 15 writer SELECT/INSERT/
+  UPDATE), none for anon/PUBLIC, none role-only; RLS enabled+forced on all 5.
+- Grants: anon/service_role/PUBLIC none; authenticated SELECT only; writer
+  SELECT/INSERT + column-level UPDATE only; no DELETE/TRUNCATE; writer owns no
+  tables; no SECURITY DEFINER functions yet.
+- `auth.uid()` cannot be called as `amo_app_writer` (no `auth` schema USAGE);
+  `private.current_owner_id()` is the writer claim reader and matches
+  `auth.uid()` for the same claims (data-model §5.3).
+- PostgREST (minted local A/B JWTs, committed synthetic rows deleted after):
+  anon 401; A/B 200 owner-only; cross-owner id lookup `[]`; direct
+  POST/PATCH/DELETE 403; `Accept-Profile`/`Content-Profile: private` 406.
+- EXPLAIN (ANALYZE, BUFFERS) as A on 450 sessions / 600 answers / 150 projects /
+  300 phases / 600 tasks used all planned indexes, including
+  `wizard_sessions_owner_recent_idx`, `projects_owner_recent_idx`,
+  `wizard_answers_session_step_key`, `roadmap_phases_project_position_key`,
+  `project_tasks_phase_position_key`, and `project_tasks_open_due_idx`
+  (index-only).
+
 ## 9. Troubleshooting / known quirks
 
 - **`ALTER ROLE ... NOSUPERUSER` fails with 42501** during `supabase start`/`db
@@ -344,7 +403,22 @@ with `supabase stop` when finished. No remote connection/link was created.
   `san1894-db-rehearsal`).
 - **`supabase test db` reports `NOTESTS`**: the baseline test file is missing or
   not mounted; restore `supabase/tests/baseline_security_test.sql`. A passing
-  run should be 14/14.
+  run is 7 files / 239 assertions.
+- **`permission denied for schema auth` as `amo_app_writer`**: expected on local
+  Supabase — the postgres runner cannot grant `USAGE` on the
+  `supabase_admin`-owned `auth` schema, and `GRANT USAGE ON SCHEMA auth` warns
+  "no privileges were granted". Writer RPC helpers and writer RLS policies must
+  use `private.current_owner_id()` instead of `auth.uid()`; do not "fix" this by
+  granting `authenticated` membership to the writer.
+- **Writer cannot `SET ROLE` from pgTAP / cannot resolve pgTAP functions**:
+  `postgres` has ADMIN OPTION on `amo_app_writer` but no SET option, and pgTAP
+  lives in `extensions` (no writer USAGE). AMO-39 tests grant both
+  transaction-locally before `SET LOCAL ROLE amo_app_writer`; both roll back.
+  Do not add permanent grants just to run tests.
+- **`SELECT ... FOR UPDATE` returns 0 rows on an approved session**: a writer
+  UPDATE policy was narrowed to draft/review. PostgreSQL applies the UPDATE
+  policy USING clause to `FOR UPDATE`; AMO-41 needs to lock approved sessions
+  for idempotent retry, so the USING clause stays owner-only.
 - **Seed token NULLs**: GoTrue admin API requires the varchar token columns to
   be `''`; `supabase/seed.sql` sets them explicitly and pgTAP asserts none are
   NULL. If older seed data exists, run `supabase db reset` locally.
