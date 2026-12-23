@@ -51,6 +51,7 @@ next-env.d.ts
 .copilotkit/
 supabase/.temp/
 supabase/.branches/
+supabase/signing_keys.json
 playwright/.auth/
 test-results/
 playwright-report/
