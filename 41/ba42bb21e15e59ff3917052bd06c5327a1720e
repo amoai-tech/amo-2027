@@ -1,0 +1,16 @@
+.github/workflows/ci.yml
+  h_3704a4357ee52f 35-46,73-96
+docs/security/audit-baseline.md
+  h_3704a4357ee52f 3,9,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41ba42bb21e15e59ff3917052bd06c5327a1720e",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
