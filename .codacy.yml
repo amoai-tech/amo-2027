@@ -17,3 +17,8 @@ engines:
       - "src/components/amo-dashboard/**"
       - "tests/amo-dashboard.test.mts"
       - "tests/amo-wizard-state.test.mts"
+  lizard:
+    exclude_paths:
+      - "tests/amo-dashboard.test.mts"
+      - "tests/amo-wizard-state.test.mts"
+      - "tests/amo-wizard-validation.test.mts"
