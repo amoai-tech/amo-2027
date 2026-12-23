@@ -6,12 +6,19 @@
  * and a user can edit it. The lead replaces these reads/writes with the
  * authorized Supabase RPCs (`save_wizard_step`, `prepare_review`,
  * `approve_wizard`, `start_wizard`) and the owner-scoped project query once
- * auth + RLS land. The storage keys are namespaced and versioned, and every
- * read/write is validated against the shared contracts (fail closed).
+ * auth + RLS land. The storage keys are namespaced, versioned and scoped to
+ * the signed-in user, and every read/write is validated against the shared
+ * contracts (fail closed).
  *
- * Keys:
- * - `amo-2027:wizard:draft:v1`   -> `{ namespace, version, savedAt, data: WizardDraft }`
- * - `amo-2027:dashboard:project:v1` -> `{ namespace, version, savedAt, data: ApprovedProjectSnapshot }`
+ * Keys (per signed-in account; `userId` is the verified Supabase user id):
+ * - `amo-2027:wizard:draft:v1:<userId>`   -> draft envelope
+ * - `amo-2027:dashboard:project:v1:<userId>` -> committed project envelope
+ *
+ * The envelope also repeats `userId`, and reads verify it matches the caller:
+ * a value copied under another account's key fails closed as corrupt. Signing
+ * in as user B on the same browser therefore never exposes or mutates user A's
+ * draft or project, and clear/demo-reset only removes the current user's keys.
+ * Legacy unscoped keys from earlier builds are ignored (never read).
  */
 import {
   approvedProjectSnapshotSchema,
@@ -24,8 +31,21 @@ import { AmoWizardError, issuesFromZod } from "./errors";
 export const STORAGE_NAMESPACE = "amo-2027" as const;
 export const STORAGE_VERSION = 1 as const;
 
-export const WIZARD_DRAFT_STORAGE_KEY = "amo-2027:wizard:draft:v1";
-export const DASHBOARD_PROJECT_STORAGE_KEY = "amo-2027:dashboard:project:v1";
+export const WIZARD_DRAFT_STORAGE_PREFIX = "amo-2027:wizard:draft:v1";
+export const DASHBOARD_PROJECT_STORAGE_PREFIX = "amo-2027:dashboard:project:v1";
+
+/** Build the per-account storage key for a namespaced, versioned prefix. */
+export function scopedStorageKey(prefix: string, userId: string): string {
+  return `${prefix}:${encodeURIComponent(userId)}`;
+}
+
+export function wizardDraftStorageKey(userId: string): string {
+  return scopedStorageKey(WIZARD_DRAFT_STORAGE_PREFIX, userId);
+}
+
+export function dashboardProjectStorageKey(userId: string): string {
+  return scopedStorageKey(DASHBOARD_PROJECT_STORAGE_PREFIX, userId);
+}
 
 /** Minimal subset of the Web Storage API used by the mock (easy to fake in tests). */
 export interface StorageLike {
@@ -37,6 +57,8 @@ export interface StorageLike {
 export interface StoredEnvelope {
   namespace: typeof STORAGE_NAMESPACE;
   version: typeof STORAGE_VERSION;
+  /** Verified Supabase user id that owns this value. */
+  userId: string;
   savedAt: string;
   data: unknown;
 }
@@ -87,10 +109,17 @@ export function getBrowserStorage(): StorageLike | null {
   }
 }
 
-function writeEnvelope(storage: StorageLike, key: string, data: unknown, savedAt: string): void {
+function writeEnvelope(
+  storage: StorageLike,
+  key: string,
+  data: unknown,
+  savedAt: string,
+  userId: string,
+): void {
   const envelope: StoredEnvelope = {
     namespace: STORAGE_NAMESPACE,
     version: STORAGE_VERSION,
+    userId,
     savedAt,
     data,
   };
@@ -108,7 +137,7 @@ function corruptEnvelope(reason: string): EnvelopeRead {
   return { status: "corrupt", reason };
 }
 
-function parseEnvelope(raw: string): EnvelopeRead {
+function parseEnvelope(raw: string, userId: string): EnvelopeRead {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -124,13 +153,18 @@ function parseEnvelope(raw: string): EnvelopeRead {
       "The saved demo data uses an unsupported storage version. Reset the demo data to continue.",
     );
   }
+  if (envelope.userId !== userId) {
+    return corruptEnvelope(
+      "The saved demo data belongs to a different account. Sign in with that account or reset the demo data for this account.",
+    );
+  }
   if (!("data" in envelope) || envelope.data === undefined) {
     return corruptEnvelope("The saved demo data is missing its payload.");
   }
   return { status: "ok", data: envelope.data };
 }
 
-export function readEnvelope(storage: StorageLike, key: string): EnvelopeRead {
+export function readEnvelope(storage: StorageLike, key: string, userId: string): EnvelopeRead {
   let raw: string | null;
   try {
     raw = storage.getItem(key);
@@ -141,7 +175,7 @@ export function readEnvelope(storage: StorageLike, key: string): EnvelopeRead {
     );
   }
   if (raw === null) return { status: "missing" };
-  return parseEnvelope(raw);
+  return parseEnvelope(raw, userId);
 }
 
 function clearKey(storage: StorageLike, key: string): void {
@@ -156,12 +190,12 @@ function clearKey(storage: StorageLike, key: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Wizard draft
+// Wizard draft (scoped to the signed-in user)
 // ---------------------------------------------------------------------------
 
-/** Read and validate the saved draft. Corrupt/unsupported data is reported, never parsed. */
-export function readStoredDraft(storage: StorageLike): DraftRead {
-  const envelope = readEnvelope(storage, WIZARD_DRAFT_STORAGE_KEY);
+/** Read and validate the current user's saved draft. Corrupt/foreign data is never parsed. */
+export function readStoredDraft(storage: StorageLike, userId: string): DraftRead {
+  const envelope = readEnvelope(storage, wizardDraftStorageKey(userId), userId);
   if (envelope.status !== "ok") return envelope;
   const parsed = wizardDraftSchema.safeParse(envelope.data);
   if (!parsed.success) {
@@ -175,8 +209,13 @@ export function readStoredDraft(storage: StorageLike): DraftRead {
   return { status: "ok", draft: parsed.data };
 }
 
-/** Validate then persist the draft. Refuses to write an invalid draft. */
-export function writeStoredDraft(storage: StorageLike, draft: WizardDraft, savedAt: string): void {
+/** Validate then persist the current user's draft. Refuses to write an invalid draft. */
+export function writeStoredDraft(
+  storage: StorageLike,
+  draft: WizardDraft,
+  savedAt: string,
+  userId: string,
+): void {
   const parsed = wizardDraftSchema.safeParse(draft);
   if (!parsed.success) {
     throw new AmoWizardError(
@@ -185,20 +224,21 @@ export function writeStoredDraft(storage: StorageLike, draft: WizardDraft, saved
       issuesFromZod(parsed.error),
     );
   }
-  writeEnvelope(storage, WIZARD_DRAFT_STORAGE_KEY, parsed.data, savedAt);
+  writeEnvelope(storage, wizardDraftStorageKey(userId), parsed.data, savedAt, userId);
 }
 
-export function clearStoredDraft(storage: StorageLike): void {
-  clearKey(storage, WIZARD_DRAFT_STORAGE_KEY);
+/** Remove only the current user's draft. */
+export function clearStoredDraft(storage: StorageLike, userId: string): void {
+  clearKey(storage, wizardDraftStorageKey(userId));
 }
 
 // ---------------------------------------------------------------------------
-// Committed demo project
+// Committed demo project (scoped to the signed-in user)
 // ---------------------------------------------------------------------------
 
-/** Read and validate the committed demo project. */
-export function readStoredProject(storage: StorageLike): ProjectRead {
-  const envelope = readEnvelope(storage, DASHBOARD_PROJECT_STORAGE_KEY);
+/** Read and validate the current user's committed demo project. */
+export function readStoredProject(storage: StorageLike, userId: string): ProjectRead {
+  const envelope = readEnvelope(storage, dashboardProjectStorageKey(userId), userId);
   if (envelope.status !== "ok") return envelope;
   const parsed = approvedProjectSnapshotSchema.safeParse(envelope.data);
   if (!parsed.success) {
@@ -212,11 +252,12 @@ export function readStoredProject(storage: StorageLike): ProjectRead {
   return { status: "ok", project: parsed.data };
 }
 
-/** Validate then persist the committed demo project. */
+/** Validate then persist the current user's committed demo project. */
 export function writeStoredProject(
   storage: StorageLike,
   project: ApprovedProjectSnapshot,
   savedAt: string,
+  userId: string,
 ): void {
   const parsed = approvedProjectSnapshotSchema.safeParse(project);
   if (!parsed.success) {
@@ -226,15 +267,19 @@ export function writeStoredProject(
       issuesFromZod(parsed.error),
     );
   }
-  writeEnvelope(storage, DASHBOARD_PROJECT_STORAGE_KEY, parsed.data, savedAt);
+  writeEnvelope(storage, dashboardProjectStorageKey(userId), parsed.data, savedAt, userId);
 }
 
-export function clearStoredProject(storage: StorageLike): void {
-  clearKey(storage, DASHBOARD_PROJECT_STORAGE_KEY);
+/** Remove only the current user's committed demo project. */
+export function clearStoredProject(storage: StorageLike, userId: string): void {
+  clearKey(storage, dashboardProjectStorageKey(userId));
 }
 
-/** Clear both the draft and the committed demo project (demo reset / recovery). */
-export function clearDemoData(storage: StorageLike): void {
-  clearStoredDraft(storage);
-  clearStoredProject(storage);
+/**
+ * Clear the current user's draft and committed demo project (demo reset /
+ * recovery). Other accounts' data in the same browser is left untouched.
+ */
+export function clearDemoData(storage: StorageLike, userId: string): void {
+  clearStoredDraft(storage, userId);
+  clearStoredProject(storage, userId);
 }

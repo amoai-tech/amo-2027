@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 "use client";
 
 /** Ephemeral UI feedback for the wizard: busy action, error alert and status notice. */

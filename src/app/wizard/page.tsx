@@ -20,5 +20,5 @@ export const metadata: Metadata = {
  */
 export default async function WizardPage() {
   const user = await requireUser("/wizard");
-  return <WizardApp accountEmail={user.email} />;
+  return <WizardApp userId={user.id} accountEmail={user.email} />;
 }

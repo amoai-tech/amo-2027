@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- derived legacy step payload type */
 "use client";
 
 /**
@@ -26,7 +25,7 @@ interface GeneratedBrief {
   brief?: StrategyBrief;
 }
 
-export function useWizardDerived(draft: WizardDraft | undefined): WizardDerived {
+export function useWizardDerived(draft?: WizardDraft): WizardDerived {
   const step1 = draft?.answers.step1;
   const step2 = draft?.answers.step2;
   const step3 = draft?.answers.step3;

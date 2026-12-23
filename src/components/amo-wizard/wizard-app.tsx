@@ -30,6 +30,8 @@ import { WizardLoadError, WizardLoading } from "./wizard-state-screens";
 import { WizardWorkspace } from "./wizard-workspace";
 
 interface WizardAppProps {
+  /** Verified signed-in user id; scopes the mock draft/project storage. */
+  userId: string;
   gateway?: WizardGateway;
   accountEmail?: string | null;
 }
@@ -86,8 +88,8 @@ function LoadErrorScreen({
   );
 }
 
-export function WizardApp({ gateway: gatewayProp, accountEmail }: WizardAppProps = {}) {
-  const gateway = gatewayProp ?? getWizardGateway();
+export function WizardApp({ userId, gateway: gatewayProp, accountEmail }: WizardAppProps) {
+  const gateway = gatewayProp ?? getWizardGateway(userId);
   const router = useRouter();
   const load = useWizardLoad(gateway);
   const feedback = useWizardFeedback();

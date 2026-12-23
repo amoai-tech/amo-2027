@@ -19,5 +19,5 @@ export const metadata: Metadata = {
  */
 export default async function DashboardPage() {
   const user = await requireUser("/app/dashboard");
-  return <DashboardApp accountEmail={user.email} />;
+  return <DashboardApp userId={user.id} accountEmail={user.email} />;
 }

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 /**
  * AMO 2027 dashboard — offline tests for the data boundary, view model,
  * progress rules (canceled tasks excluded, zero tasks -> null), full mock
@@ -29,8 +28,8 @@ import {
 } from "../src/lib/amo-wizard/demo";
 import {
   createMemoryStorage,
-  DASHBOARD_PROJECT_STORAGE_KEY,
-  WIZARD_DRAFT_STORAGE_KEY,
+  dashboardProjectStorageKey,
+  wizardDraftStorageKey,
   writeStoredProject,
   type StorageLike,
 } from "../src/lib/amo-wizard/storage";
@@ -50,10 +49,17 @@ import {
 import { fixedUuid } from "../src/lib/amo-wizard/util";
 
 const NOW = "2026-12-23T12:00:00.000Z";
+const USER_A = "user-a";
+const USER_B = "user-b";
 
-function makeGateway(storage: StorageLike, simulateProgress = true): WizardGateway {
+function makeGateway(
+  storage: StorageLike,
+  simulateProgress = true,
+  userId = USER_A,
+): WizardGateway {
   let idCounter = 900;
   return createMockWizardGateway({
+    userId,
     storage,
     now: () => NOW,
     createId: () => fixedUuid(++idCounter),
@@ -126,7 +132,7 @@ test("full mock journey: approval feeds the dashboard with computed progress exc
   const gateway = makeGateway(storage);
   const { project, brief } = await approveJourney(gateway, ["lead-qualification", "viewing-scheduling"]);
 
-  const loaded = await loadDashboardProject(storage);
+  const loaded = await loadDashboardProject(USER_A, storage);
   assert.ok(loaded, "committed project should be readable from the dashboard data source");
   assert.equal(loaded.id, project.id);
 
@@ -255,8 +261,8 @@ test("zero tasks yields percent null and 'No tasks yet' instead of 0% or NaN", a
   assert.equal(approvedProjectSnapshotSchema.safeParse(empty).success, true);
 
   const storage = createMemoryStorage();
-  writeStoredProject(storage, empty, NOW);
-  const loaded = await loadDashboardProject(storage);
+  writeStoredProject(storage, empty, NOW, USER_A);
+  const loaded = await loadDashboardProject(USER_A, storage);
   assert.ok(loaded);
   const view = buildDashboardView(loaded);
   assert.deepEqual(view.progress, { total: 0, completed: 0, remaining: 0, canceled: 0, percent: null });
@@ -273,25 +279,25 @@ test("zero tasks yields percent null and 'No tasks yet' instead of 0% or NaN", a
 
 test("missing project returns null (empty state), corrupt project throws (error state)", async () => {
   const storage = createMemoryStorage();
-  assert.equal(await loadDashboardProject(storage), null);
+  assert.equal(await loadDashboardProject(USER_A, storage), null);
 
-  storage.setItem(DASHBOARD_PROJECT_STORAGE_KEY, JSON.stringify({ namespace: "amo-2027", version: 1, savedAt: NOW, data: { id: "nope" } }));
-  await assert.rejects(loadDashboardProject(storage), (error: unknown) => {
+  storage.setItem(dashboardProjectStorageKey(USER_A), JSON.stringify({ namespace: "amo-2027", version: 1, userId: USER_A, savedAt: NOW, data: { id: "nope" } }));
+  await assert.rejects(loadDashboardProject(USER_A, storage), (error: unknown) => {
     assert.ok(error instanceof DashboardDataError);
     assert.equal(error.code, "CORRUPT_PROJECT");
     return true;
   });
 
   // Wrong storage version -> corrupt, not a silent parse of stale data.
-  storage.setItem(DASHBOARD_PROJECT_STORAGE_KEY, JSON.stringify({ namespace: "amo-2027", version: 2, savedAt: NOW, data: {} }));
-  await assert.rejects(loadDashboardProject(storage), (error: unknown) => {
+  storage.setItem(dashboardProjectStorageKey(USER_A), JSON.stringify({ namespace: "amo-2027", version: 2, userId: USER_A, savedAt: NOW, data: {} }));
+  await assert.rejects(loadDashboardProject(USER_A, storage), (error: unknown) => {
     assert.ok(error instanceof DashboardDataError);
     assert.equal(error.code, "CORRUPT_PROJECT");
     return true;
   });
 
   // No storage at all (SSR / blocked) -> storage error, not a crash.
-  await assert.rejects(loadDashboardProject({ getItem: () => { throw new Error("blocked"); }, setItem() {}, removeItem() {} }), (error: unknown) => {
+  await assert.rejects(loadDashboardProject(USER_A, { getItem: () => { throw new Error("blocked"); }, setItem() {}, removeItem() {} }), (error: unknown) => {
     assert.ok(error instanceof DashboardDataError);
     assert.equal(error.code, "STORAGE_UNAVAILABLE");
     return true;
@@ -302,15 +308,15 @@ test("resetDemoData clears the draft and project so a corrupt demo can recover",
   const storage = createMemoryStorage();
   const gateway = makeGateway(storage);
   await approveJourney(gateway, ["lead-qualification"]);
-  assert.ok(storage.getItem(WIZARD_DRAFT_STORAGE_KEY));
-  assert.ok(storage.getItem(DASHBOARD_PROJECT_STORAGE_KEY));
-  resetDemoData(storage);
-  assert.equal(storage.getItem(WIZARD_DRAFT_STORAGE_KEY), null);
-  assert.equal(storage.getItem(DASHBOARD_PROJECT_STORAGE_KEY), null);
-  assert.equal(await loadDashboardProject(storage), null);
+  assert.ok(storage.getItem(wizardDraftStorageKey(USER_A)));
+  assert.ok(storage.getItem(dashboardProjectStorageKey(USER_A)));
+  resetDemoData(USER_A, storage);
+  assert.equal(storage.getItem(wizardDraftStorageKey(USER_A)), null);
+  assert.equal(storage.getItem(dashboardProjectStorageKey(USER_A)), null);
+  assert.equal(await loadDashboardProject(USER_A, storage), null);
 
   await assert.rejects(
-    loadDashboardProject({
+    loadDashboardProject(USER_A, {
       getItem() {
         throw new Error("blocked");
       },
@@ -423,7 +429,7 @@ test("dashboard data source boundary accepts a server-style loader with the same
   const storage = createMemoryStorage();
   const gateway = makeGateway(storage);
   const { project: committed } = await approveJourney(gateway, ["lead-qualification"]);
-  const local = createLocalDashboardSource(storage);
+  const local = createLocalDashboardSource(USER_A, storage);
   assert.equal((await local.loadProject())?.id, committed.id);
 });
 
@@ -441,6 +447,31 @@ test("approved project remains valid after demo progress and its brief is frozen
     view.phases.some((phase) => phase.services.some((service) => service.serviceId === "crm-integration")),
     false,
   );
+});
+
+test("dashboard source is scoped per signed-in user: B sees an empty project, A keeps theirs", async () => {
+  const storage = createMemoryStorage();
+  const gatewayA = makeGateway(storage, true, USER_A);
+  const gatewayB = makeGateway(storage, true, USER_B);
+  const { project } = await approveJourney(gatewayA, ["lead-qualification"]);
+  // B (same browser, different account) has no project and no draft visible.
+  assert.equal(await loadDashboardProject(USER_A, storage).then((p) => p?.id), project.id);
+  assert.equal(await loadDashboardProject(USER_B, storage), null);
+  assert.equal((await gatewayB.loadDraft()), null);
+
+  // A's demo reset removes only A's keys; B's data stays intact.
+  await gatewayB.startDraft();
+  resetDemoData(USER_A, storage);
+  assert.equal(await loadDashboardProject(USER_A, storage), null);
+  assert.equal(storage.getItem(wizardDraftStorageKey(USER_B)) !== null, true);
+  assert.equal(storage.getItem(dashboardProjectStorageKey(USER_A)), null);
+
+  // B approving its own draft creates B's project without touching A's data.
+  const draftB = await gatewayB.startDraft();
+  assert.notEqual(draftB.id, undefined);
+  // B can load its own draft but never A's project.
+  assert.equal(await loadDashboardProject(USER_B, storage), null);
+  assert.equal(storage.getItem(wizardDraftStorageKey(USER_A)), null);
 });
 
 test("buildDashboardView is pure and repeatable for the same project", async () => {

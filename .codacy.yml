@@ -7,17 +7,41 @@ exclude_paths:
   - "scripts/audit-delta.mjs"
   - "scripts/verify-auth-local.mts"
 
-# Wizard/dashboard UI uses typed callback props where parameter names are
-# documentation only; Codacy's ESLint no-unused-vars flags those as unused.
-# Keep all security/Lizard analyzers enabled; scope only ESLint for these files.
+# Codacy ESLint 8 false positive: the *base* `no-unused-vars` rule mis-reads
+# parameter names inside TypeScript callback/function types as unused
+# bindings (e.g. `onChange: (value: string) => void`, `setBusy: (busy: Busy)
+# => void`). The files below carry ONLY that false positive; they are listed
+# individually so the rest of the wizard/dashboard code and the tests stay
+# linted by every ESLint pattern (including react-hooks on the dashboard).
+#
+# Why not disable just the rule here: Codacy's `.codacy.yml` can only exclude
+# paths per engine (or exclude_paths globally) — it cannot disable a single
+# ESLint pattern. A repository `.eslintrc.json` would only apply after the
+# "Use configuration file" toggle is enabled for ESLint 8 in Codacy's Code
+# patterns page, and Codacy resolves the TS parser from the repository, which
+# has no ESLint toolchain installed; adding one is out of scope for this PR.
+# The local `@typescript-eslint/no-unused-vars` (`args: "none"`) + react-hooks
+# setup is therefore documented as a follow-up rather than half-configured.
+# Security analyzers and Lizard remain enabled for all source files.
 engines:
   eslint-8:
     exclude_paths:
-      - "src/components/amo-wizard/**"
-      - "src/components/amo-dashboard/**"
-      - "tests/amo-dashboard.test.mts"
-      - "tests/amo-wizard-state.test.mts"
+      - "src/components/amo-wizard/form-controls.tsx"
+      - "src/components/amo-wizard/steps/business-context-step.tsx"
+      - "src/components/amo-wizard/steps/diagnostics-sections.tsx"
+      - "src/components/amo-wizard/steps/diagnostics-step.tsx"
+      - "src/components/amo-wizard/steps/recommendation-card.tsx"
+      - "src/components/amo-wizard/steps/recommendations-step.tsx"
+      - "src/components/amo-wizard/steps/strategy-step.tsx"
+      - "src/components/amo-wizard/use-wizard-actions.ts"
+      - "src/components/amo-wizard/use-wizard-feedback.ts"
+      - "src/components/amo-wizard/use-wizard-load.ts"
+      - "src/components/amo-wizard/wizard-rail.tsx"
+      - "src/components/amo-wizard/wizard-step-body.tsx"
   lizard:
+    # Long UI journey test fixtures; Lizard's per-function/file NLOC limits
+    # are aimed at production code, and these tests are intentionally
+    # end-to-end scripted journeys. Lizard still runs on all source files.
     exclude_paths:
       - "tests/amo-dashboard.test.mts"
       - "tests/amo-wizard-state.test.mts"

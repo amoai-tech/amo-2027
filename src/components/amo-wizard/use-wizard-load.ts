@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 "use client";
 
 /**
@@ -19,7 +18,6 @@ export interface WizardLoadApi {
   setViewStep: (step: ViewStep) => void;
   setDraft: (draft: WizardDraft) => void;
   setLoadError: (message: string) => void;
-  reloadDraft: () => Promise<WizardDraft | undefined>;
   retry: () => void;
 }
 
@@ -60,18 +58,5 @@ export function useWizardLoad(gateway: WizardGateway): WizardLoadApi {
     setLoad({ status: "error", message });
   }, []);
 
-  const reloadDraft = useCallback(async (): Promise<WizardDraft | undefined> => {
-    try {
-      const latest = await gateway.loadDraft();
-      if (!latest) return undefined;
-      setLoad({ status: "ready", draft: latest });
-      setViewStep(deriveViewStep(latest));
-      return latest;
-    } catch (error) {
-      setLoad({ status: "error", message: userMessage(error) });
-      return undefined;
-    }
-  }, [gateway]);
-
-  return { load, viewStep, setViewStep, setDraft, setLoadError, reloadDraft, retry };
+  return { load, viewStep, setViewStep, setDraft, setLoadError, retry };
 }

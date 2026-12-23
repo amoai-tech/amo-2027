@@ -24,7 +24,10 @@ export interface DashboardProjectApi {
   retry: () => void;
 }
 
-export function useDashboardProject(source?: DashboardDataSource): DashboardProjectApi {
+export function useDashboardProject(
+  userId: string,
+  source?: DashboardDataSource,
+): DashboardProjectApi {
   const [state, setState] = useState<DashboardState>({ status: "loading" });
   const [nonce, setNonce] = useState(0);
 
@@ -34,7 +37,7 @@ export function useDashboardProject(source?: DashboardDataSource): DashboardProj
 
   useEffect(() => {
     const controller = new AbortController();
-    const dataSource = source ?? getDashboardSource();
+    const dataSource = source ?? getDashboardSource(userId);
     setState({ status: "loading" });
     void (async () => {
       try {
@@ -54,7 +57,7 @@ export function useDashboardProject(source?: DashboardDataSource): DashboardProj
     return () => {
       controller.abort();
     };
-  }, [source, nonce]);
+  }, [source, userId, nonce]);
 
   return { state, retry };
 }

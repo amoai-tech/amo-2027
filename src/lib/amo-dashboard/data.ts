@@ -3,11 +3,14 @@
  *
  * The dashboard never reads localStorage directly. It asks a
  * `DashboardDataSource` for the committed project and handles loading, empty
- * and error states. Today `createLocalDashboardSource()` reads the demo
- * project committed by the mock approval boundary; when the backend lands,
- * replace it with an owner-scoped server query that rehydrates
+ * and error states. Today `createLocalDashboardSource(userId)` reads the demo
+ * project committed by the mock approval boundary under the signed-in user's
+ * storage key (`amo-2027:dashboard:project:v1:<userId>`); another account on
+ * the same browser sees its own (empty) state. When the backend lands, replace
+ * it with an owner-scoped server query that rehydrates
  * `approvedProjectSnapshotSchema` from `projects`, `roadmap_phases` and
- * `project_tasks` (RLS-protected; the client never supplies an owner id):
+ * `project_tasks` (RLS-protected; ownership is derived from verified claims,
+ * never from the client):
  *
  * ```ts
  * const source = createDashboardSource(async () => {
@@ -18,7 +21,8 @@
  * });
  * ```
  *
- * The UI's hook accepts an optional source so this swap is a one-line change.
+ * The UI's hook takes the signed-in user id and an optional source, so this
+ * swap stays a one-line change.
  */
 import { approvedProjectSnapshotSchema } from "@/lib/contracts";
 import type { ApprovedProjectSnapshot } from "@/lib/contracts";
@@ -66,16 +70,20 @@ function resolveStorage(storage?: StorageLike): StorageLike {
 }
 
 /**
- * Read the committed demo project from the mock store. Returns `null` when no
- * project has been approved yet; throws `DashboardDataError` for blocked
- * storage or corrupt/unsupported saved data (the UI shows an error state with
- * retry / reset instead of crashing).
+ * Read the current user's committed demo project from the mock store. Returns
+ * `null` when this account has no approved project yet (including when only a
+ * different account has one in the same browser); throws
+ * `DashboardDataError` for blocked storage or corrupt/unsupported saved data
+ * (the UI shows an error state with retry / reset instead of crashing).
  */
-export async function loadDashboardProject(storage?: StorageLike): Promise<ApprovedProjectSnapshot | null> {
+export async function loadDashboardProject(
+  userId: string,
+  storage?: StorageLike,
+): Promise<ApprovedProjectSnapshot | null> {
   const resolved = resolveStorage(storage);
   let read: ReturnType<typeof readStoredProject>;
   try {
-    read = readStoredProject(resolved);
+    read = readStoredProject(resolved, userId);
   } catch (error) {
     if (isAmoWizardError(error)) throw new DashboardDataError("STORAGE_UNAVAILABLE", error.message);
     throw error;
@@ -94,28 +102,37 @@ export async function loadDashboardProject(storage?: StorageLike): Promise<Appro
   return parsed.data;
 }
 
-/** Clear the demo project and draft so a corrupt local demo can recover. */
-export function resetDemoData(storage?: StorageLike): void {
+/**
+ * Clear the current user's demo project and draft so a corrupt local demo can
+ * recover. Other accounts' keys in the same browser are left untouched.
+ */
+export function resetDemoData(userId: string, storage?: StorageLike): void {
   const resolved = resolveStorage(storage);
   try {
-    clearDemoData(resolved);
+    clearDemoData(resolved, userId);
   } catch (error) {
     if (isAmoWizardError(error)) throw new DashboardDataError("STORAGE_UNAVAILABLE", error.message);
     throw error;
   }
 }
 
-/** Local mock source (default for the demo). Swap for a server source later. */
-export function createLocalDashboardSource(storage?: StorageLike): DashboardDataSource {
+/** Local mock source for one signed-in user (default for the demo). */
+export function createLocalDashboardSource(
+  userId: string,
+  storage?: StorageLike,
+): DashboardDataSource {
   return {
-    loadProject: () => loadDashboardProject(storage),
+    loadProject: () => loadDashboardProject(userId, storage),
   };
 }
 
-let defaultSource: DashboardDataSource | null = null;
+const defaultSources = new Map<string, DashboardDataSource>();
 
-/** Process-wide dashboard source used by the UI; replace with the server source when ready. */
-export function getDashboardSource(): DashboardDataSource {
-  defaultSource ??= createLocalDashboardSource();
-  return defaultSource;
+/** Per-user dashboard source used by the UI; replace with the server source when ready. */
+export function getDashboardSource(userId: string): DashboardDataSource {
+  const existing = defaultSources.get(userId);
+  if (existing) return existing;
+  const created = createLocalDashboardSource(userId);
+  defaultSources.set(userId, created);
+  return created;
 }

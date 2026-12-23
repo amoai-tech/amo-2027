@@ -44,18 +44,20 @@ function DashboardReady({
 }
 
 interface DashboardAppProps {
+  /** Verified signed-in user id; scopes the mock project/draft storage. */
+  userId: string;
   source?: DashboardDataSource;
   accountEmail?: string | null;
 }
 
-export function DashboardApp({ source, accountEmail }: DashboardAppProps = {}) {
-  const { state, retry } = useDashboardProject(source);
+export function DashboardApp({ userId, source, accountEmail }: DashboardAppProps) {
+  const { state, retry } = useDashboardProject(userId, source);
   const [resetError, setResetError] = useState<string | null>(null);
 
   const resetAndRetry = useCallback(() => {
     setResetError(null);
     try {
-      resetDemoData();
+      resetDemoData(userId);
       retry();
     } catch (error) {
       setResetError(
@@ -64,7 +66,7 @@ export function DashboardApp({ source, accountEmail }: DashboardAppProps = {}) {
           : "The demo data could not be reset.",
       );
     }
-  }, [retry]);
+  }, [retry, userId]);
 
   return (
     <AmoShell active="dashboard" accountEmail={accountEmail}>

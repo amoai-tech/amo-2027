@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 /**
  * AMO 2027 wizard — offline tests for the draft state machine, revision
  * handling, review freezing, approval idempotency and the mock gateway
@@ -29,10 +28,10 @@ import {
 import { AmoWizardError } from "../src/lib/amo-wizard/errors";
 import {
   createMemoryStorage,
-  DASHBOARD_PROJECT_STORAGE_KEY,
+  dashboardProjectStorageKey,
   readStoredDraft,
   readStoredProject,
-  WIZARD_DRAFT_STORAGE_KEY,
+  wizardDraftStorageKey,
   writeStoredProject,
   type StorageLike,
 } from "../src/lib/amo-wizard/storage";
@@ -41,17 +40,29 @@ import { fixedUuid } from "../src/lib/amo-wizard/util";
 
 const NOW = "2026-12-23T12:00:00.000Z";
 const LATER = "2026-12-23T12:05:00.000Z";
+const USER_A = "user-a";
+const USER_B = "user-b";
 
-function makeGateway(overrides: { now?: () => string; simulateProgress?: boolean; storage?: StorageLike } = {}) {
-  let idCounter = 900;
+function makeGateway(
+  overrides: {
+    userId?: string;
+    now?: () => string;
+    simulateProgress?: boolean;
+    storage?: StorageLike;
+    idBase?: number;
+  } = {},
+) {
+  let idCounter = overrides.idBase ?? 900;
+  const userId = overrides.userId ?? USER_A;
   const storage = overrides.storage ?? createMemoryStorage();
   const gateway = createMockWizardGateway({
+    userId,
     storage,
     now: overrides.now ?? (() => NOW),
     createId: () => fixedUuid(++idCounter),
     simulateProgress: overrides.simulateProgress,
   });
-  return { gateway, storage };
+  return { gateway, storage, userId };
 }
 
 function expectCode(code: string) {
@@ -123,10 +134,12 @@ test("gateway starts a contract-valid draft and persists it under namespaced, ve
   assert.equal(draft.id, fixedUuid(901));
 
   const keys = Object.keys(storage.dump());
-  assert.deepEqual(keys, [WIZARD_DRAFT_STORAGE_KEY]);
-  const envelope = JSON.parse(storage.getItem(WIZARD_DRAFT_STORAGE_KEY) ?? "{}");
+  assert.deepEqual(keys, [wizardDraftStorageKey(USER_A)]);
+  assert.equal(wizardDraftStorageKey(USER_A), `amo-2027:wizard:draft:v1:${USER_A}`);
+  const envelope = JSON.parse(storage.getItem(wizardDraftStorageKey(USER_A)) ?? "{}");
   assert.equal(envelope.namespace, "amo-2027");
   assert.equal(envelope.version, 1);
+  assert.equal(envelope.userId, USER_A);
   assert.equal(envelope.savedAt, NOW);
 
   // Idempotent start / load: same draft, no extra session created.
@@ -457,8 +470,8 @@ test("explicit approval commits one contract-valid project with canceled exclusi
   assert.equal(wizardDraftSchema.safeParse(approvedDraft).success, true);
 
   // Exactly one project persisted, under the namespaced/versioned key.
-  assert.ok(storage.getItem(DASHBOARD_PROJECT_STORAGE_KEY));
-  const storedProject = readStoredProject(storage);
+  assert.ok(storage.getItem(dashboardProjectStorageKey(USER_A)));
+  const storedProject = readStoredProject(storage, USER_A);
   assert.equal(storedProject.status, "ok");
   assert.equal(storedProject.status === "ok" ? storedProject.project.id : "", project.id);
 
@@ -482,7 +495,7 @@ test("approval recovers when the project was committed but the draft was not mar
       return () => fixedUuid(++n);
     })(),
   });
-  writeStoredProject(storage, prebuilt, NOW);
+  writeStoredProject(storage, prebuilt, NOW, USER_A);
 
   const result = await gateway.approve({ sessionId: journey.draft.id, expectedRevision: journey.draft.revision });
   assert.equal(result.id, prebuilt.id);
@@ -513,7 +526,7 @@ test("an approved plan is immutable until a new plan is started", async () => {
   assert.notEqual(fresh.id, draft.id);
   assert.equal(wizardDraftSchema.safeParse(fresh).success, true);
   // Starting a new plan leaves the committed project in place for the dashboard.
-  const stored = readStoredProject(storage);
+  const stored = readStoredProject(storage, USER_A);
   assert.equal(stored.status, "ok");
   assert.equal(stored.status === "ok" ? stored.project.id : "", project.id);
 });
@@ -524,7 +537,7 @@ test("an approved plan is immutable until a new plan is started", async () => {
 
 test("corrupt stored data fails closed, and resetting the draft recovers", async () => {
   const storage = createMemoryStorage({
-    [WIZARD_DRAFT_STORAGE_KEY]: "{not-json",
+    [wizardDraftStorageKey(USER_A)]: "{not-json",
   });
   const { gateway } = makeGateway({ storage });
   await assert.rejects(gateway.loadDraft(), expectCode("CORRUPT_STATE"));
@@ -551,19 +564,19 @@ test("unsupported storage versions and schema-mismatched payloads are reported a
     updatedAt: NOW,
   };
   const wrongVersion = createMemoryStorage({
-    [WIZARD_DRAFT_STORAGE_KEY]: JSON.stringify({ namespace: "amo-2027", version: 2, savedAt: NOW, data: draft }),
+    [wizardDraftStorageKey(USER_A)]: JSON.stringify({ namespace: "amo-2027", version: 2, userId: USER_A, savedAt: NOW, data: draft }),
   });
-  assert.equal(readStoredDraft(wrongVersion).status, "corrupt");
+  assert.equal(readStoredDraft(wrongVersion, USER_A).status, "corrupt");
 
   const wrongNamespace = createMemoryStorage({
-    [WIZARD_DRAFT_STORAGE_KEY]: JSON.stringify({ namespace: "other", version: 1, savedAt: NOW, data: draft }),
+    [wizardDraftStorageKey(USER_A)]: JSON.stringify({ namespace: "other", version: 1, userId: USER_A, savedAt: NOW, data: draft }),
   });
-  assert.equal(readStoredDraft(wrongNamespace).status, "corrupt");
+  assert.equal(readStoredDraft(wrongNamespace, USER_A).status, "corrupt");
 
   const badPayload = createMemoryStorage({
-    [WIZARD_DRAFT_STORAGE_KEY]: JSON.stringify({ namespace: "amo-2027", version: 1, savedAt: NOW, data: { ...draft, currentStep: 3 } }),
+    [wizardDraftStorageKey(USER_A)]: JSON.stringify({ namespace: "amo-2027", version: 1, userId: USER_A, savedAt: NOW, data: { ...draft, currentStep: 3 } }),
   });
-  const result = readStoredDraft(badPayload);
+  const result = readStoredDraft(badPayload, USER_A);
   assert.equal(result.status, "corrupt");
   assert.match(result.status === "corrupt" ? result.reason : "", /does not match the current contract/);
 });
@@ -597,14 +610,77 @@ test("approval rejects a corrupt saved project instead of silently overwriting i
   const { gateway } = makeGateway({ storage });
   const journey = await prepareReviewed(gateway, ["lead-qualification"]);
   storage.setItem(
-    DASHBOARD_PROJECT_STORAGE_KEY,
-    JSON.stringify({ namespace: "amo-2027", version: 1, savedAt: NOW, data: { nope: true } }),
+    dashboardProjectStorageKey(USER_A),
+    JSON.stringify({ namespace: "amo-2027", version: 1, userId: USER_A, savedAt: NOW, data: { nope: true } }),
   );
   await assert.rejects(
     gateway.approve({ sessionId: journey.draft.id, expectedRevision: journey.draft.revision }),
     expectCode("CORRUPT_STATE"),
   );
   assert.equal((await gateway.loadDraft())?.status, "review", "the draft stays in review for a safe retry");
+});
+
+test("storage is scoped per signed-in user: account B cannot see or edit account A's draft", async () => {
+  const storage = createMemoryStorage();
+  const a = makeGateway({ storage, userId: USER_A });
+  const b = makeGateway({ storage, userId: USER_B, idBase: 1900 });
+
+  const draftA = await a.gateway.startDraft();
+  const savedA = await a.gateway.saveStep({
+    step: 1,
+    sessionId: draftA.id,
+    expectedRevision: draftA.revision,
+    answers: createDemoProfile(),
+  });
+  assert.equal(savedA.answers.step1?.company.name, "Harbourview Realty");
+
+  // B starts on the same browser: no draft from A, a fresh session, own key.
+  assert.equal(await b.gateway.loadDraft(), null);
+  const draftB = await b.gateway.startDraft();
+  assert.notEqual(draftB.id, draftA.id);
+  assert.deepEqual(draftB.answers, {});
+  assert.equal(draftB.revision, 0);
+  assert.deepEqual(Object.keys(storage.dump()).sort(), [
+    wizardDraftStorageKey(USER_A),
+    wizardDraftStorageKey(USER_B),
+  ].sort());
+
+  // A's draft is untouched by B's start/save; B's edit does not leak into A.
+  const savedB = await b.gateway.saveStep({
+    step: 1,
+    sessionId: draftB.id,
+    expectedRevision: 0,
+    answers: { ...createDemoProfile(), company: { ...createDemoProfile().company, name: "B Account Realty" } },
+  });
+  assert.equal(savedB.answers.step1?.company.name, "B Account Realty");
+  const reloadedA = await a.gateway.loadDraft();
+  assert.equal(reloadedA?.id, draftA.id);
+  assert.equal(reloadedA?.answers.step1?.company.name, "Harbourview Realty");
+  const reloadedB = await b.gateway.loadDraft();
+  assert.equal(reloadedB?.id, draftB.id);
+  assert.equal(reloadedB?.answers.step1?.company.name, "B Account Realty");
+
+  // B's reset only replaces B's draft.
+  const resetB = await b.gateway.resetDraft();
+  assert.notEqual(resetB.id, draftB.id);
+  assert.equal(resetB.answers.step1, undefined);
+  assert.equal((await a.gateway.loadDraft())?.answers.step1?.company.name, "Harbourview Realty");
+});
+
+test("a stored envelope copied under another account's key fails closed as corrupt", async () => {
+  const storage = createMemoryStorage();
+  const a = makeGateway({ storage, userId: USER_A });
+  await a.gateway.startDraft();
+  const rawA = storage.getItem(wizardDraftStorageKey(USER_A));
+  assert.ok(rawA);
+  // Attacker/user copies A's envelope under B's key without changing the payload.
+  storage.setItem(wizardDraftStorageKey(USER_B), rawA);
+  const readB = readStoredDraft(storage, USER_B);
+  assert.equal(readB.status, "corrupt");
+  assert.match(readB.status === "corrupt" ? readB.reason : "", /different account/);
+  // A's own value is still readable; legacy unscoped keys are ignored.
+  assert.equal(readStoredDraft(storage, USER_A).status, "ok");
+  assert.equal(readStoredDraft(createMemoryStorage({ "amo-2027:wizard:draft:v1": rawA }), USER_A).status, "missing");
 });
 
 test("simulated demo progress is contract-valid on its own and leaves zero-task projects alone", () => {

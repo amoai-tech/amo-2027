@@ -22,6 +22,12 @@
  * error paths (`REVISION_CONFLICT`, `ALREADY_APPROVED`, retries) are exercised
  * offline. `approve` is NEVER called by rendering or by the mock suggestions;
  * only the explicit Launch confirmation calls it.
+ *
+ * MOCK SCOPING: the mock persists under keys scoped to the signed-in user id
+ * passed in by the protected page (`userId` from `requireUser`). That keeps
+ * two accounts sharing one browser from seeing or editing each other's draft
+ * or committed project. It is not an authorization boundary — the real RPCs
+ * derive ownership from verified Supabase claims and RLS.
  */
 import {
   approveWizardInputSchema,
@@ -69,6 +75,8 @@ export interface WizardGateway {
 }
 
 export interface MockWizardGatewayOptions {
+  /** Verified signed-in user id (from `requireUser`); scopes the mock storage keys. */
+  userId: string;
   /** Storage override (tests). Defaults to browser localStorage per call. */
   storage?: StorageLike;
   /** Clock override (tests). Defaults to `new Date().toISOString()`. */
@@ -149,12 +157,14 @@ function approvalChangedError(): AmoWizardError {
  * retries. They are async to match the shape of a server action / RPC call.
  */
 class MockWizardGateway implements WizardGateway {
+  private readonly userId: string;
   private readonly storageOption?: StorageLike;
   private readonly now: () => string;
   private readonly createId: () => string;
   private readonly simulateProgress: boolean;
 
   constructor(options: MockWizardGatewayOptions) {
+    this.userId = options.userId;
     this.storageOption = options.storage;
     this.now = options.now ?? (() => new Date().toISOString());
     this.createId = options.createId ?? defaultCreateId;
@@ -173,13 +183,13 @@ class MockWizardGateway implements WizardGateway {
   }
 
   private readDraftOrThrow(storage: StorageLike): WizardDraft | null {
-    const result = readStoredDraft(storage);
+    const result = readStoredDraft(storage, this.userId);
     if (result.status === "corrupt") throw new AmoWizardError("CORRUPT_STATE", result.reason);
     return result.status === "ok" ? result.draft : null;
   }
 
   private readProjectOrThrow(storage: StorageLike): ApprovedProjectSnapshot | null {
-    const result = readStoredProject(storage);
+    const result = readStoredProject(storage, this.userId);
     if (result.status === "corrupt") {
       throw new AmoWizardError(
         "CORRUPT_STATE",
@@ -257,7 +267,7 @@ class MockWizardGateway implements WizardGateway {
   ): ApprovedProjectSnapshot {
     const now = this.now();
     const recovered = markApproved(draft, { now });
-    writeStoredDraft(storage, recovered, now);
+    writeStoredDraft(storage, recovered, now, this.userId);
     return existing;
   }
 
@@ -275,8 +285,8 @@ class MockWizardGateway implements WizardGateway {
     const approvedDraft = markApproved(draft, { now: approvedAt });
     // Validate both writes against the contracts first; the real RPC does this
     // atomically. The mock writes the project first and is retry-safe above.
-    writeStoredProject(storage, committed, approvedAt);
-    writeStoredDraft(storage, approvedDraft, approvedAt);
+    writeStoredProject(storage, committed, approvedAt, this.userId);
+    writeStoredDraft(storage, approvedDraft, approvedAt, this.userId);
     return committed;
   }
 
@@ -290,16 +300,16 @@ class MockWizardGateway implements WizardGateway {
     if (existing) return existing;
     const now = this.now();
     const fresh = createInitialDraft({ id: this.createId(), now });
-    writeStoredDraft(storage, fresh, now);
+    writeStoredDraft(storage, fresh, now, this.userId);
     return fresh;
   }
 
   async resetDraft(): Promise<WizardDraft> {
     const storage = this.requireStorage();
-    clearStoredDraft(storage);
+    clearStoredDraft(storage, this.userId);
     const now = this.now();
     const fresh = createInitialDraft({ id: this.createId(), now });
-    writeStoredDraft(storage, fresh, now);
+    writeStoredDraft(storage, fresh, now, this.userId);
     return fresh;
   }
 
@@ -317,7 +327,7 @@ class MockWizardGateway implements WizardGateway {
         : { suggestions: request.suggestions as StepSuggestion }),
     };
     const next = this.applySaveStep(draft, request, options);
-    writeStoredDraft(storage, next, options.now ?? this.now());
+    writeStoredDraft(storage, next, options.now ?? this.now(), this.userId);
     return next;
   }
 
@@ -331,7 +341,7 @@ class MockWizardGateway implements WizardGateway {
     if (draft.revision !== request.expectedRevision) throw reviewChangedError();
     const now = this.now();
     const next = prepareReview(draft, { now });
-    writeStoredDraft(storage, next, now);
+    writeStoredDraft(storage, next, now, this.userId);
     return next;
   }
 
@@ -357,18 +367,23 @@ class MockWizardGateway implements WizardGateway {
  * Create the mock gateway. All methods are async to match the shape of a
  * server action / RPC call and to keep the UI's loading states honest.
  */
-export function createMockWizardGateway(options: MockWizardGatewayOptions = {}): WizardGateway {
+export function createMockWizardGateway(options: MockWizardGatewayOptions): WizardGateway {
   return new MockWizardGateway(options);
 }
 
-let defaultGateway: WizardGateway | null = null;
+const defaultGateways = new Map<string, WizardGateway>();
 
 /**
- * Process-wide mock gateway used by the wizard UI. Replace this factory (or
- * inject a different `WizardGateway` into the controller) with the RPC-backed
- * implementation when the backend is ready.
+ * Per-user mock gateway used by the wizard UI (cached so the hook effect sees
+ * a stable instance). Replace this factory (or inject a different
+ * `WizardGateway` into the controller) with the RPC-backed implementation
+ * when the backend is ready; the RPC gateway must derive ownership from the
+ * verified session instead of trusting a client-supplied id.
  */
-export function getWizardGateway(): WizardGateway {
-  defaultGateway ??= createMockWizardGateway();
-  return defaultGateway;
+export function getWizardGateway(userId: string): WizardGateway {
+  const existing = defaultGateways.get(userId);
+  if (existing) return existing;
+  const created = createMockWizardGateway({ userId });
+  defaultGateways.set(userId, created);
+  return created;
 }
