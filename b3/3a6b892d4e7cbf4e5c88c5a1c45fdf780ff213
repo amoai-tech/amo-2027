@@ -1,0 +1,19 @@
+supabase/migrations/20261223000003_wizard_rpcs.sql
+  s_fb75f960787bba::t_b4171d813f6624 360,451,711-718
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b33a6b892d4e7cbf4e5c88c5a1c45fdf780ff213",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "unknown"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
