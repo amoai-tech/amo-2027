@@ -1,0 +1,19 @@
+src/proxy.ts
+  s_0a6a2d89cf12bd::t_7fee307c06cd6a 8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1146d8f6157e09e0385f235805c9decf44a4d2b7",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
