@@ -25,6 +25,8 @@ test("public evidence and website URLs reject private, credentialed and non-http
     "https://intranet/menu",
     "http://[::1]/menu",
     "http://[::ffff:127.0.0.1]/menu",
+    "http://[::127.0.0.1]/menu",
+    "http://[64:ff9b::127.0.0.1]/menu",
   ];
   for (const badUrl of badUrls) {
     const profile = makeRestaurantProfile();

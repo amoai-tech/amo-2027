@@ -130,6 +130,18 @@ export const approvedProjectSnapshotSchema = approvedProjectObjectSchema.superRe
       if (!sameDate(phase.targetDate, approved.targetDate)) {
         addContractIssue(ctx, ["phases", phaseIndex, "targetDate"], "Approved phase targetDate must match the approved roadmap");
       }
+      const phaseServiceIds = phase.serviceIds ?? [];
+      const approvedServiceIds = approved.serviceIds ?? [];
+      if (
+        phaseServiceIds.length !== approvedServiceIds.length ||
+        phaseServiceIds.some((serviceId, index) => serviceId !== approvedServiceIds[index])
+      ) {
+        addContractIssue(
+          ctx,
+          ["phases", phaseIndex, "serviceIds"],
+          "Approved phase serviceIds must match the approved roadmap",
+        );
+      }
       if (phase.tasks.length !== approved.tasks.length) {
         addContractIssue(ctx, ["phases", phaseIndex, "tasks"], "Approved phase task count must match the approved roadmap");
         return;

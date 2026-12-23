@@ -115,7 +115,11 @@ function isBlockedIpv6(host: string): boolean {
   // multicast ranges. (DNS-based SSRF checks live in AMO-50.)
   const blockedExact = ["::", "::1", "0:0:0:0:0:0:0:0", "0:0:0:0:0:0:0:1"];
   if (blockedExact.includes(host)) return true;
-  if (host.startsWith("::ffff:") || host.startsWith("fc") || host.startsWith("fd")) return true;
+  // Reject the whole ::/96 IPv4-compatible and ::ffff:0:0/96 IPv4-mapped
+  // ranges (WHATWG normalizes [::127.0.0.1] to ::7f00:1), plus NAT64
+  // (64:ff9b::/96, and the local-use 64:ff9b:1::/48 range).
+  if (host.startsWith("::") || host.startsWith("64:ff9b:")) return true;
+  if (host.startsWith("fc") || host.startsWith("fd")) return true;
   return /^fe[89ab]/.test(host) || host.startsWith("ff");
 }
 

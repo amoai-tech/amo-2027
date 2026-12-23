@@ -208,6 +208,24 @@ test("rejected recommendations cannot enter the review snapshot or approved proj
   });
   expectInvalid(approvedProjectSnapshotSchema, badProject, "project brief with rejected recommendation", "decision");
 
+  const extraServiceProject = makeApprovedProject();
+  extraServiceProject.phases[0].serviceIds = ["whatsapp-inquiry-triage", "loyalty-marketing-automation"];
+  expectInvalid(
+    approvedProjectSnapshotSchema,
+    extraServiceProject,
+    "approved project phase adds a service outside the approved roadmap",
+    "serviceIds",
+  );
+
+  const missingServiceProject = makeApprovedProject();
+  delete missingServiceProject.phases[1].serviceIds;
+  expectInvalid(
+    approvedProjectSnapshotSchema,
+    missingServiceProject,
+    "approved project phase omits the approved roadmap serviceIds",
+    "serviceIds",
+  );
+
   const project = expectValid(approvedProjectSnapshotSchema, makeApprovedProject(), "valid approved project");
   assert.equal(project.approvedBrief.recommendations.every((r: Loose) => r.decision === "accepted"), true);
   assert.equal(project.approvedBrief.recommendations.length, 1);

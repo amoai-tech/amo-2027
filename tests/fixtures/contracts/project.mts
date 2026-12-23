@@ -12,6 +12,7 @@ export function makeProjectPhases(): Loose[] {
       title: "Discovery and handoff setup",
       targetDate: "2027-01-15",
       status: "in_progress",
+      serviceIds: ["whatsapp-inquiry-triage"],
       tasks: [
         {
           id: id(1011),
@@ -37,6 +38,7 @@ export function makeProjectPhases(): Loose[] {
       title: "Launch triage and review",
       targetDate: "2027-02-05",
       status: "planned",
+      serviceIds: ["whatsapp-inquiry-triage"],
       tasks: [
         {
           id: id(1021),
