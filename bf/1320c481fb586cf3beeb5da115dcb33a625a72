@@ -1,0 +1,22 @@
+.agents/skills/supabase-postgres-best-practices/CHANGELOG.md
+  h_3704a4357ee52f 6,12,21,27,36,42,50,56,64,70
+.agents/skills/supabase-postgres-best-practices/references/_contributing.md
+  h_3704a4357ee52f 30
+.agents/skills/supabase/CHANGELOG.md
+  h_3704a4357ee52f 6,13,18,25,32,41,50,59,68,76,85,93
+.codacy.yml
+  h_3704a4357ee52f 1-7
+AGENTS.md
+  h_3704a4357ee52f 8-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf1320c481fb586cf3beeb5da115dcb33a625a72",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
