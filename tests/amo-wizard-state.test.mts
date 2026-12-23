@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 /**
  * AMO 2027 wizard — offline tests for the draft state machine, revision
  * handling, review freezing, approval idempotency and the mock gateway

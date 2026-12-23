@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- type-only callback parameter names (Codacy false positives) */
 /**
  * AMO 2027 dashboard — offline tests for the data boundary, view model,
  * progress rules (canceled tasks excluded, zero tasks -> null), full mock

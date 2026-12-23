@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- derived legacy step payload type */
 "use client";
 
 /**
