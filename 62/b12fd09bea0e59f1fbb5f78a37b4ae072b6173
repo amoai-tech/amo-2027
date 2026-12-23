@@ -1,0 +1,21 @@
+package.json
+  s_0a6a2d89cf12bd::t_87f45bea7d1dd8 22
+supabase/tests/schema_test.sql
+  s_0a6a2d89cf12bd::t_1ad0fabd90a3e6 229-232,236,238-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62b12fd09bea0e59f1fbb5f78a37b4ae072b6173",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "unknown"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
