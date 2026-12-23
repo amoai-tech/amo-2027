@@ -1,0 +1,21 @@
+src/mastra/strategy/errors.ts
+  s_0a6a2d89cf12bd::t_d77620cfc02698 48-60
+src/mastra/strategy/state.ts
+  s_0a6a2d89cf12bd::t_9d7ba898c8e1a3 18-24,37,41,65-66,82,96-108,128-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cfb41fa94f92eb9a919e2b4c2ae9a4e0bc6fa41",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
