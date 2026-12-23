@@ -43,7 +43,12 @@ function DashboardReady({
   );
 }
 
-export function DashboardApp({ source }: { source?: DashboardDataSource } = {}) {
+interface DashboardAppProps {
+  source?: DashboardDataSource;
+  accountEmail?: string | null;
+}
+
+export function DashboardApp({ source, accountEmail }: DashboardAppProps = {}) {
   const { state, retry } = useDashboardProject(source);
   const [resetError, setResetError] = useState<string | null>(null);
 
@@ -62,7 +67,7 @@ export function DashboardApp({ source }: { source?: DashboardDataSource } = {}) 
   }, [retry]);
 
   return (
-    <AmoShell active="dashboard">
+    <AmoShell active="dashboard" accountEmail={accountEmail}>
       <div className={ui.dashboardWrap}>
         {state.status === "loading" ? <DashboardSkeleton /> : null}
         {state.status === "empty" ? <DashboardEmpty /> : null}

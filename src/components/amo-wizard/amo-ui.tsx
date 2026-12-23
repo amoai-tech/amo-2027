@@ -166,12 +166,27 @@ export function BrandLink() {
  * primary navigation and a visible "Demo data" indicator, main landmark and
  * footer. `active` marks the current section with `aria-current="page"`.
  */
+function FooterAccount({ email }: { email: string | null | undefined }) {
+  return (
+    <div className={ui.footerAccount}>
+      <span>Signed in as {email ?? "your account"}</span>
+      <form method="post" action="/auth/actions/sign-out" className={ui.footerSignOut}>
+        <button type="submit" className={ui.textButton}>
+          Sign out
+        </button>
+      </form>
+    </div>
+  );
+}
+
 interface AmoShellProps {
   active: "wizard" | "dashboard";
   children: ReactNode;
+  /** Verified account email from the protected page; shows the sign-out control. */
+  accountEmail?: string | null;
 }
 
-export function AmoShell({ active, children }: AmoShellProps) {
+export function AmoShell({ active, children, accountEmail }: AmoShellProps) {
   return (
     <div className={ui.shell}>
       <a className={ui.skipLink} href="#amo-main">
@@ -205,7 +220,11 @@ export function AmoShell({ active, children }: AmoShellProps) {
       <footer className={ui.footer}>
         <div className={ui.footerInner}>
           <p>AMO 2027 · Real-estate AI plan</p>
-          <p>Demo data is stored in this browser only. No server, authentication or payment is connected.</p>
+          <p>
+            Demo business data is stored in this browser only. Sign-in is handled by the account
+            service; no payment is connected.
+          </p>
+          {accountEmail !== undefined ? <FooterAccount email={accountEmail} /> : null}
         </div>
       </footer>
     </div>

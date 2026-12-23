@@ -243,6 +243,18 @@
   margin: 0;
 }
 
+.footerAccount {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.footerSignOut {
+  display: inline-flex;
+  margin: 0;
+}
+
 @media (max-width: 720px) {
   .main {
     padding: 20px 16px 36px;

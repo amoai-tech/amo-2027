@@ -15,19 +15,51 @@
  * split across `wizard-workspace.tsx`, `wizard-state-screens.tsx`,
  * `wizard-approved.tsx` and `steps/*`.
  */
+import type { RefObject } from "react";
 import { useRouter } from "next/navigation";
+import type { WizardDraft } from "@/lib/contracts";
 import { getWizardGateway, type WizardGateway } from "@/lib/amo-wizard/gateway";
 import { useWizardActions } from "./use-wizard-actions";
 import { useWizardDerived } from "./use-wizard-derived";
-import { useWizardFeedback } from "./use-wizard-feedback";
+import { useWizardFeedback, type WizardFeedback } from "./use-wizard-feedback";
 import { useWizardHeadingFocus } from "./use-wizard-heading-focus";
 import { useWizardLoad } from "./use-wizard-load";
+import type { WizardActions } from "./use-wizard-actions";
 import { WizardApproved } from "./wizard-approved";
 import { WizardLoadError, WizardLoading } from "./wizard-state-screens";
 import { WizardWorkspace } from "./wizard-workspace";
 
 interface WizardAppProps {
   gateway?: WizardGateway;
+  accountEmail?: string | null;
+}
+
+function ApprovedScreen({
+  draft,
+  feedback,
+  actions,
+  headingRef,
+  accountEmail,
+}: {
+  draft: WizardDraft;
+  feedback: WizardFeedback;
+  actions: WizardActions;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  accountEmail?: string | null;
+}) {
+  return (
+    <WizardApproved
+      draft={draft}
+      busy={feedback.busy}
+      actionError={feedback.actionError}
+      notice={feedback.notice}
+      headingRef={headingRef}
+      onStartNewPlan={() => {
+        actions.startNewPlan();
+      }}
+      accountEmail={accountEmail}
+    />
+  );
 }
 
 function LoadErrorScreen({
@@ -35,16 +67,26 @@ function LoadErrorScreen({
   busy,
   onRetry,
   onReset,
+  accountEmail,
 }: {
   message: string;
   busy: boolean;
   onRetry: () => void;
   onReset: () => void;
+  accountEmail?: string | null;
 }) {
-  return <WizardLoadError message={message} busy={busy} onRetry={onRetry} onReset={onReset} />;
+  return (
+    <WizardLoadError
+      message={message}
+      busy={busy}
+      onRetry={onRetry}
+      onReset={onReset}
+      accountEmail={accountEmail}
+    />
+  );
 }
 
-export function WizardApp({ gateway: gatewayProp }: WizardAppProps = {}) {
+export function WizardApp({ gateway: gatewayProp, accountEmail }: WizardAppProps = {}) {
   const gateway = gatewayProp ?? getWizardGateway();
   const router = useRouter();
   const load = useWizardLoad(gateway);
@@ -54,7 +96,7 @@ export function WizardApp({ gateway: gatewayProp }: WizardAppProps = {}) {
   const actions = useWizardActions({ gateway, router, load, feedback });
   const headingRef = useWizardHeadingFocus(load.viewStep, draft !== undefined);
 
-  if (load.load.status === "loading") return <WizardLoading />;
+  if (load.load.status === "loading") return <WizardLoading accountEmail={accountEmail} />;
   if (load.load.status === "error") {
     return (
       <LoadErrorScreen
@@ -66,6 +108,7 @@ export function WizardApp({ gateway: gatewayProp }: WizardAppProps = {}) {
         onReset={() => {
           void actions.recoverFromLoadError();
         }}
+        accountEmail={accountEmail}
       />
     );
   }
@@ -73,15 +116,12 @@ export function WizardApp({ gateway: gatewayProp }: WizardAppProps = {}) {
   const readyDraft = load.load.draft;
   if (readyDraft.status === "approved") {
     return (
-      <WizardApproved
+      <ApprovedScreen
         draft={readyDraft}
-        busy={feedback.busy}
-        actionError={feedback.actionError}
-        notice={feedback.notice}
+        feedback={feedback}
+        actions={actions}
         headingRef={headingRef}
-        onStartNewPlan={() => {
-          actions.startNewPlan();
-        }}
+        accountEmail={accountEmail}
       />
     );
   }
@@ -94,6 +134,7 @@ export function WizardApp({ gateway: gatewayProp }: WizardAppProps = {}) {
       actions={actions}
       feedback={feedback}
       headingRef={headingRef}
+      accountEmail={accountEmail}
     />
   );
 }

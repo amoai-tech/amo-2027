@@ -65,6 +65,7 @@ export interface WizardWorkspaceProps {
   actions: WizardActions;
   feedback: WizardFeedback;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  accountEmail?: string | null;
 }
 
 export function WizardWorkspace({
@@ -74,9 +75,10 @@ export function WizardWorkspace({
   actions,
   feedback,
   headingRef,
+  accountEmail,
 }: WizardWorkspaceProps) {
   return (
-    <AmoShell active="wizard">
+    <AmoShell active="wizard" accountEmail={accountEmail}>
       <div className={ui.wizardLayout}>
         <WizardRail draft={draft} viewStep={viewStep} onNavigate={actions.goToStep} />
         <section className={ui.card} aria-labelledby="step-title">

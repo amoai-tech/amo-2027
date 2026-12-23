@@ -5,7 +5,101 @@ export type Database = {
   
   "public": {
           Tables: {
-            [_ in never]: never
+            "project_tasks": {
+                  Row: {
+                    "completed_at": string | null,"created_at": string,"due_date": string | null,"id": string,"owner_id": string,"phase_id": string,"position": number,"status": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed_at"?: string | null,"created_at"?: string,"due_date"?: string | null,"id"?: string,"owner_id": string,"phase_id": string,"position": number,"status"?: string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "completed_at"?: string | null,"created_at"?: string,"due_date"?: string | null,"id"?: string,"owner_id"?: string,"phase_id"?: string,"position"?: number,"status"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_tasks_phase_owner_fkey"
+      columns: ["phase_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "roadmap_phases"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "approved_at": string,"approved_brief": NonNullable<Json>,"created_at": string,"id": string,"name": string,"owner_id": string,"source_revision": number,"source_session_id": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string,"approved_brief": NonNullable<Json>,"created_at"?: string,"id"?: string,"name": string,"owner_id": string,"source_revision": number,"source_session_id": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "approved_at"?: string,"approved_brief"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"source_revision"?: number,"source_session_id"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_source_session_owner_fkey"
+      columns: ["source_session_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "wizard_sessions"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
+                },"roadmap_phases": {
+                  Row: {
+                    "created_at": string,"id": string,"owner_id": string,"position": number,"project_id": string,"status": string,"target_date": string | null,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"owner_id": string,"position": number,"project_id": string,"status"?: string,"target_date"?: string | null,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"owner_id"?: string,"position"?: number,"project_id"?: string,"status"?: string,"target_date"?: string | null,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "roadmap_phases_project_owner_fkey"
+      columns: ["project_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
+                },"wizard_answers": {
+                  Row: {
+                    "answers": NonNullable<Json>,"created_at": string,"id": string,"owner_id": string,"session_id": string,"step": number,"suggestions": Json | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answers": NonNullable<Json>,"created_at"?: string,"id"?: string,"owner_id": string,"session_id": string,"step": number,"suggestions"?: Json | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "answers"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"owner_id"?: string,"session_id"?: string,"step"?: number,"suggestions"?: Json | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wizard_answers_session_owner_fkey"
+      columns: ["session_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "wizard_sessions"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
+                },"wizard_sessions": {
+                  Row: {
+                    "approved_at": string | null,"created_at": string,"current_step": number,"id": string,"owner_id": string,"review_snapshot": Json | null,"reviewed_revision": number | null,"revision": number,"schema_version": number,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"created_at"?: string,"current_step"?: number,"id"?: string,"owner_id": string,"review_snapshot"?: Json | null,"reviewed_revision"?: number | null,"revision"?: number,"schema_version"?: number,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"created_at"?: string,"current_step"?: number,"id"?: string,"owner_id"?: string,"review_snapshot"?: Json | null,"reviewed_revision"?: number | null,"revision"?: number,"schema_version"?: number,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Views: {
             [_ in never]: never

@@ -4,9 +4,9 @@
 import { AlertIcon, AmoShell } from "./amo-ui";
 import ui from "./amo-ui.module.css";
 
-export function WizardLoading() {
+export function WizardLoading({ accountEmail }: { accountEmail?: string | null }) {
   return (
-    <AmoShell active="wizard">
+    <AmoShell active="wizard" accountEmail={accountEmail}>
       <div className={ui.stateCard} role="status" aria-live="polite">
         <span className={ui.spinner} aria-hidden="true" />
         <h1 className={ui.stateTitle}>Loading your draft…</h1>
@@ -21,14 +21,16 @@ export function WizardLoadError({
   busy,
   onRetry,
   onReset,
+  accountEmail,
 }: {
   message: string;
   busy: boolean;
   onRetry: () => void;
   onReset: () => void;
+  accountEmail?: string | null;
 }) {
   return (
-    <AmoShell active="wizard">
+    <AmoShell active="wizard" accountEmail={accountEmail}>
       <div className={ui.stateCard} role="alert">
         <span className={ui.stateIcon} aria-hidden="true">
           <AlertIcon />
@@ -45,7 +47,7 @@ export function WizardLoadError({
         </div>
         <p className={ui.stateFinePrint}>
           Resetting clears the saved demo draft and committed demo project in this browser. No
-          server data is touched because none is connected.
+          account or server business data is touched.
         </p>
       </div>
     </AmoShell>
