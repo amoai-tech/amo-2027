@@ -1,0 +1,59 @@
+src/components/amo-wizard/amo-ui.tsx
+  s_0a6a2d89cf12bd::t_0f3ac9a7642b33 1-214
+src/components/amo-wizard/form-controls.tsx
+  s_0a6a2d89cf12bd::t_9476cc94c598a9 1-275
+src/lib/amo-dashboard/data.ts
+  s_0a6a2d89cf12bd::t_ece901408d848a 1-121
+src/lib/amo-dashboard/view.ts
+  s_0a6a2d89cf12bd::t_166697cae620d3 1-294
+src/lib/amo-wizard/approval.ts
+  s_0a6a2d89cf12bd::t_0619686552c71f 1-157
+src/lib/amo-wizard/catalog.ts
+  s_0a6a2d89cf12bd::t_4b5bbc579762b1 1-227
+src/lib/amo-wizard/demo.ts
+  s_0a6a2d89cf12bd::t_df0b1d9a3c2384 1-85
+src/lib/amo-wizard/errors.ts
+  s_0a6a2d89cf12bd::t_5dd71150eb4acb 1-72
+src/lib/amo-wizard/format.ts
+  s_0a6a2d89cf12bd::t_506d17d0ddb365 1-82
+src/lib/amo-wizard/forms.ts
+  s_fb75f960787bba::t_cb16841bb48579 1-503
+src/lib/amo-wizard/recommendations.ts
+  s_0a6a2d89cf12bd::t_5e7feb8c800a34 1-181
+src/lib/amo-wizard/state.ts
+  s_0a6a2d89cf12bd::t_f159ff1b382a2f 1-417
+src/lib/amo-wizard/storage.ts
+  s_0a6a2d89cf12bd::t_57aefb9786ad9f 1-233
+src/lib/amo-wizard/util.ts
+  s_0a6a2d89cf12bd::t_d9d7d519ca411e 1-41
+tests/amo-dashboard.test.mts
+  s_0a6a2d89cf12bd::t_52ea18d1d94b65 1-454
+tests/amo-wizard-state.test.mts
+  s_0a6a2d89cf12bd::t_efe2793c71fc73 1-669
+tests/amo-wizard-validation.test.mts
+  s_0a6a2d89cf12bd::t_dc0eb2a5c2edcb 1-499
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6459a46e7ff6b8f31dae61505d007adb38eebb13",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "unknown"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    },
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
