@@ -89,15 +89,13 @@ export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
   };
 }
 
-/** A store may answer synchronously (in-memory) or asynchronously (Supabase). */
-export type MaybePromise<T> = T | Promise<T>;
-
 export interface StrategyWorkspaceStore {
   /**
    * Read the user's workspace (first argument: verified user id); `undefined`
-   * means nothing is saved yet.
+   * means nothing is saved yet. Always Promise-based so a Supabase-backed store
+   * can implement the same interface as the in-memory one.
    */
-  get: (...args: [string]) => MaybePromise<StrategyWorkspaceState | undefined>;
+  get: (...args: [string]) => Promise<StrategyWorkspaceState | undefined>;
   /**
    * Compare-and-set replace of the user's workspace (arguments: verified user
    * id, next state, expected revision = the revision the writer read). A store
@@ -105,7 +103,7 @@ export interface StrategyWorkspaceStore {
    * revision differs from `expectedRevision`; a durable store should do this
    * atomically (for example `UPDATE ... WHERE revision = expectedRevision`).
    */
-  set: (...args: [string, StrategyWorkspaceState, number]) => MaybePromise<void>;
+  set: (...args: [string, StrategyWorkspaceState, number]) => Promise<void>;
 }
 
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
@@ -114,18 +112,18 @@ function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
 
 /**
  * Process-local store keyed by verified user id. Suitable for offline tests and
- * local development; Preview/Production must inject a durable store. The
- * methods are synchronous, which satisfies the Promise-friendly interface.
+ * local development; Preview/Production must inject a durable store. Its
+ * Promise-returning methods match the async store contract without any I/O.
  */
 export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
   private readonly states = new Map<string, StrategyWorkspaceState>();
 
-  get(userId: string): StrategyWorkspaceState | undefined {
+  get(userId: string): Promise<StrategyWorkspaceState | undefined> {
     const state = this.states.get(userId);
-    return state === undefined ? undefined : cloneState(state);
+    return Promise.resolve(state === undefined ? undefined : cloneState(state));
   }
 
-  set(userId: string, state: StrategyWorkspaceState, expectedRevision: number): void {
+  set(userId: string, state: StrategyWorkspaceState, expectedRevision: number): Promise<void> {
     const current = this.states.get(userId);
     if ((current?.revision ?? 0) !== expectedRevision) {
       throw new StrategyWorkspaceConflictError();
@@ -137,6 +135,7 @@ export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
       revision: expectedRevision + 1,
     });
     this.states.set(userId, cloneState(next));
+    return Promise.resolve();
   }
 }
 

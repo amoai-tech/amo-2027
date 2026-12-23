@@ -169,7 +169,7 @@ test("an async (Promise-based) workspace store works end-to-end through the tool
     },
     set: async (userId, state, expectedRevision) => {
       await Promise.resolve();
-      inner.set(userId, state, expectedRevision);
+      await inner.set(userId, state, expectedRevision);
     },
   };
   const { profile, diagnostics } = realEstateInputs();
@@ -244,7 +244,7 @@ test("recommendServices uses compare-and-set and reports STALE_WORKSPACE when di
   let injected = false;
   const racingStore: StrategyWorkspaceStore = {
     get: async (userId) => {
-      const snapshot = inner.get(userId);
+      const snapshot = await inner.get(userId);
       if (!injected && snapshot !== undefined) {
         injected = true;
         // Simulate saveDiagnostics winning the race after recommendServices read.

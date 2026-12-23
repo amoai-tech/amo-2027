@@ -15,7 +15,7 @@ deployment was exercised. Auth/RLS are intentionally **not** on this branch; see
 | `src/mastra/strategy/plan.ts` | Deterministic phased roadmap builder (`buildRoadmap`), phase config and `generateStrategyPlan`; Map-based phase lookup. |
 | `src/mastra/strategy/brief.ts` | Draft strategy-brief assembler (`assembleStrategyBrief`) with readiness/risk/scope/prerequisite helpers. |
 | `src/mastra/strategy/types.ts`, `utils.ts`, `index.ts` | Shared catalog types, pure text/UUID helpers and explicit domain barrel. |
-| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, Promise-friendly per-user workspace store with optimistic concurrency (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (`revision`, profile, diagnostics, undecided proposals, selected ids, draft brief). Missing store fails closed outside development/test. |
+| `src/mastra/strategy/state.ts` | Server identity from `RequestContext`, Promise-based per-user workspace store with optimistic concurrency (`InMemoryStrategyWorkspaceStore`), `createStrategyRequestContext`, and the `StrategyWorkspaceState` contract (`revision`, profile, diagnostics, undecided proposals, selected ids, draft brief). Missing store fails closed outside development/test. |
 | `src/mastra/strategy/errors.ts` | Small typed safe-error envelope and `StrategyPlanError` used by the tools/workflow. |
 | `src/mastra/tools/strategy-tool-schemas.ts` | Strict Zod input/output schemas for the six strategy tools. |
 | `src/mastra/tools/strategy-tools.ts` | Six strict-Zod tools: `getBusinessProfile`, `updateBusinessProfile`, `getServiceCatalog`, `saveDiagnostics`, `recommendServices`, `generateStrategyBrief`. |
@@ -158,7 +158,7 @@ fails:
   fail-closed workflow on a forged selection;
 - word-boundary keyword checks (commission/Facebook/webinar/leadership lookalikes do not
   trigger WhatsApp, appointment, website or dashboard signals);
-- async (Promise-based) store end-to-end through the tools; a concurrent workspace edit
+- async store end-to-end through the tools (the interface always returns Promises; the in-memory store resolves them without I/O); a concurrent workspace edit
   during generation returns `STALE_WORKSPACE` and writes nothing; `recommendServices` uses
   compare-and-set and returns `STALE_WORKSPACE` when diagnostics change mid-write; a
   missing store returns `INTERNAL` outside development/test while development keeps the
@@ -184,12 +184,12 @@ Behaviour-preserving hardening applied after the first PR #11 head (`3f56856`):
 - Broke `buildRoadmap` and `assembleStrategyBrief` into helpers under the 50-line limit;
   extracted tool output schemas and brief/planning helpers.
 - Removed the unused `StrategyArtifacts` helper and inline store type; store interface now
-  uses Promise-friendly property signatures with no unused parameters or `any`; removed
+  uses Promise-based property signatures with no unused parameters or `any`; removed
   non-null assertions by returning the already-validated inputs.
 - Async tool/workflow functions now await real work (async-capable store); the catalog
   tool and workflow steps that need no I/O return Promises without being declared `async`.
 - Addressed the open Autosana threads: lost-update protection (`STALE_WORKSPACE`
-  commit check), Promise-friendly store seam, word-boundary keyword matching (false
+  commit check), Promise-based store seam, word-boundary keyword matching (false
   positives), and fail-closed missing-store behaviour outside development/test.
 - Follow-up on the read-modify-write thread: every writer now uses `revision` +
   compare-and-set `store.set(userId, state, expectedRevision)`, so races on
@@ -246,14 +246,14 @@ Recommended wiring (lead-owned):
    user/resource. Do not enable managed threads for Preview/Production until that ownership
    check and the 401 gate are in place. The demo `InMemoryAgentRunner` keeps history in
    process memory and is not a durable multi-user store.
-5. **Workspace persistence:** `StrategyWorkspaceStore.get`/`set` are Promise-friendly
-   (`MaybePromise`), so a Supabase-backed async store can be injected under
+5. **Workspace persistence:** `StrategyWorkspaceStore.get`/`set` always return Promises,
+   so a Supabase-backed async store can be injected under
    `"amo.strategyStore"` (or via `createStrategyRequestContext({ store })`) with no tool
    or workflow changes. `set(userId, state, expectedRevision)` is a compare-and-set:
    the Supabase implementation should update only where the stored `revision` equals
    `expectedRevision` and throw `StrategyWorkspaceConflictError` when no row matches
-   (the tools map that to `STALE_WORKSPACE`). The in-memory store is synchronous and
-   implements the same CAS; it remains the development/test default. **Outside
+   (the tools map that to `STALE_WORKSPACE`). The in-memory store resolves Promises without I/O
+   and implements the same CAS; it remains the development/test default. **Outside
    development/test a missing injected store fails closed with `INTERNAL`** instead of
    silently writing process-local memory. In Preview/Production the route must pass a
    durable, owner-scoped store. Recommendation drafts and the strategy brief are wizard

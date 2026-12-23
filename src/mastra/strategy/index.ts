@@ -34,7 +34,6 @@ export {
   strategyWorkspaceStateSchema,
 } from "./state";
 export type {
-  MaybePromise,
   StrategyContextResult,
   StrategyRequestUser,
   StrategyToolContext,
