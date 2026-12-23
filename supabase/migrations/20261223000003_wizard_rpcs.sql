@@ -357,6 +357,7 @@ as $$
        where a.session_id = p_session.id
          and a.owner_id = p_session.owner_id
          and a.suggestions is not null
+         and a.suggestions <> '{}'::jsonb
     ), '{}'::jsonb),
     'reviewedRevision', p_session.reviewed_revision,
     'reviewSnapshot', p_session.review_snapshot,
@@ -447,7 +448,7 @@ begin
             from jsonb_array_elements(
                    v_project.approved_brief -> 'strategyBrief' -> 'roadmap' -> 'phases'
                  ) with ordinality as ph(value, ord)
-           where (ph.value ->> 'position')::integer = rp.position
+           where coalesce((ph.value ->> 'position')::integer, ph.ord::integer) = rp.position
            order by ph.ord
            limit 1
         ) svc on true
@@ -707,6 +708,14 @@ begin
             suggestions = excluded.suggestions,
             updated_at = now()
       returning * into v_answer;
+
+      update public.wizard_answers
+         set suggestions = null,
+             updated_at = now()
+       where session_id = v_session.id
+         and owner_id = v_owner
+         and step > p_step
+         and suggestions is not null;
     end if;
   end if;
 
