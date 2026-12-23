@@ -89,23 +89,6 @@ export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
   };
 }
 
-export interface StrategyWorkspaceStore {
-  /**
-   * Read the user's workspace (first argument: verified user id); `undefined`
-   * means nothing is saved yet. Always Promise-based so a Supabase-backed store
-   * can implement the same interface as the in-memory one.
-   */
-  get: (userId: string) => Promise<StrategyWorkspaceState | undefined>;
-  /**
-   * Compare-and-set replace of the user's workspace (arguments: verified user
-   * id, next state, expected revision = the revision the writer read). A store
-   * must reject with `StrategyWorkspaceConflictError` when the persisted
-   * revision differs from `expectedRevision`; a durable store should do this
-   * atomically (for example `UPDATE ... WHERE revision = expectedRevision`).
-   */
-  set: (userId: string, next: StrategyWorkspaceState, expectedRevision: number) => Promise<void>;
-}
-
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
   return structuredClone(state);
 }
@@ -113,16 +96,24 @@ function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
 /**
  * Process-local store keyed by verified user id. Suitable for offline tests and
  * local development; Preview/Production must inject a durable store. Its
- * Promise-returning methods match the async store contract without any I/O.
+ * Promise-returning methods define the store contract without any I/O.
  */
-export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
+export class InMemoryStrategyWorkspaceStore {
   private readonly states = new Map<string, StrategyWorkspaceState>();
 
+  /** Read the user's workspace; `undefined` means nothing is saved yet. */
   get(userId: string): Promise<StrategyWorkspaceState | undefined> {
     const state = this.states.get(userId);
     return Promise.resolve(state === undefined ? undefined : cloneState(state));
   }
 
+  /**
+   * Compare-and-set replace of the user's workspace: `expectedRevision` is the
+   * revision the writer read. A store rejects with
+   * `StrategyWorkspaceConflictError` when the persisted revision differs; a
+   * durable store should do this atomically (for example
+   * `UPDATE ... WHERE revision = expectedRevision`).
+   */
   set(userId: string, state: StrategyWorkspaceState, expectedRevision: number): Promise<void> {
     const current = this.states.get(userId);
     if ((current?.revision ?? 0) !== expectedRevision) {
@@ -138,6 +129,14 @@ export class InMemoryStrategyWorkspaceStore implements StrategyWorkspaceStore {
     return Promise.resolve();
   }
 }
+
+/**
+ * Store contract: the Promise-returning `get` and compare-and-set `set`
+ * methods of the in-memory implementation. A Supabase-backed store implements
+ * the same two methods (get by verified user id; set with expectedRevision).
+ * Deriving the contract from the implementation keeps both in one place.
+ */
+export type StrategyWorkspaceStore = Pick<InMemoryStrategyWorkspaceStore, "get" | "set">;
 
 export function createInMemoryStrategyWorkspaceStore(): InMemoryStrategyWorkspaceStore {
   return new InMemoryStrategyWorkspaceStore();
