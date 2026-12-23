@@ -1,0 +1,14 @@
+docs/security/audit-baseline.md
+  h_3704a4357ee52f 1,3,5-14,16-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e514204924d9cb4196fbbb9061e11c92c4f617d",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
