@@ -274,14 +274,13 @@ Not started by AMO-37. Before any remote step:
 
 Open decisions (from plan §4.5) that affect later tasks, not resolved here:
 
-- Pin Node 22 (`supabase-js` requires `>=22.0.0`; repo currently has no
-  `engines`/`.nvmrc`) when AMO-38 adds the SDKs.
 - Auth account creation policy: provisioned accounts vs self-signup/social/SMTP.
 - Preview/production auto-deploy and hosted DB target/backup ownership.
 - pgTAP/CI wiring: baseline tests are local (`npm run test:db`); CI does not yet
   start the Supabase stack (AMO-42/32). 
 - The base was reconciled with merged `main` (`c7b2eb4`); `.nvmrc` pins Node
-  24.22.3 and `package.json` engines allow `>=22.13.0`.
+  24.22.3 and `package.json` engines allow `>=22.13.0`. AMO-38 must reuse this
+  pin; do not add a second conflicting Node pin.
 
 ## 8. Replay evidence (2026-12-22, America/Bogota)
 

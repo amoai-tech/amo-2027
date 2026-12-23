@@ -75,7 +75,7 @@ SELECT ok(
     WHERE pg_get_userbyid(d.defaclrole) = 'postgres'
       AND (n.nspname = 'private' OR n.nspname IS NULL)
       AND a.grantee <> 0
-      AND a.grantee <> (SELECT oid FROM pg_roles WHERE rolname = 'postgres')
+      AND a.grantee <> (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'postgres')
   ),
   'postgres global/private default privileges grant only postgres'
 );
