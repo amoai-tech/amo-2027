@@ -1,0 +1,50 @@
+.codacy.yml
+  h_3704a4357ee52f 2-7
+.github/workflows/ci.yml
+  h_3704a4357ee52f 1-175
+.gitignore
+  h_3704a4357ee52f 49-57
+.nvmrc
+  h_3704a4357ee52f 1
+README.md
+  h_3704a4357ee52f 7,100,121-126,128,130-133,135
+docs/development/parallel-worktrees.md
+  h_3704a4357ee52f 1-32
+docs/security/audit-baseline.md
+  h_3704a4357ee52f 1-106
+package-lock.json
+  h_3704a4357ee52f 16-18,780-782,786,806-808,811-816,844-846,851-853,870-872,876-877,882-884,888-891,896-898,903-906,914-916,921-924,945-947,950,954-956,960-961,965-967,972-973,986-988,1001-1003,1006,1016-1018,1024-1030,1066-1068,1084-1085,1087,1164-1166,1169,1328-1330,1351-1353,1363-1365,1369-1370,1461-1463,9554-9556,9587-9589,17074-17076
+package.json
+  h_3704a4357ee52f 11,14-19,27-29,64-65,74-76
+scripts/audit-delta.mjs
+  h_3704a4357ee52f 1-132
+scripts/copilotkit-route-probe.mts
+  h_3704a4357ee52f 1-25
+scripts/start-standalone.mjs
+  h_3704a4357ee52f 1-63
+src/app/api/copilotkit/[[...slug]]/route.ts
+  h_3704a4357ee52f 9-13,18,21,44-54
+src/lib/managed-chat-guard.ts
+  h_3704a4357ee52f 1-18
+tests/audit-delta.test.mts
+  h_3704a4357ee52f 1-110
+tests/copilotkit-route.test.mts
+  h_3704a4357ee52f 1-42
+tests/copilotkit-security.test.mts
+  h_3704a4357ee52f 1-19
+tests/start-standalone.test.mts
+  h_3704a4357ee52f 1-47
+vercel.json
+  h_3704a4357ee52f 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bee8078cc7847017c1b9532aeb763c142020a1b4",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
