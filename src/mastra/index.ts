@@ -1,6 +1,8 @@
 import { Mastra } from "@mastra/core/mastra";
 import { LibSQLStore } from "@mastra/libsql";
 import { weatherAgent } from "./agents";
+import { strategyAgent } from "./agents/strategy-agent";
+import { strategyPlanWorkflow } from "./workflows/strategy-workflow";
 import type { LogLevel } from "@mastra/core/logger";
 import { ConsoleLogger } from "@mastra/core/logger";
 
@@ -8,7 +10,14 @@ const LOG_LEVEL = (process.env.LOG_LEVEL as LogLevel) || "info";
 
 export const mastra = new Mastra({
   agents: {
+    // The demo weather agent stays mounted under `default` so the existing
+    // demo page/route and Channel keep working unchanged. The AMO Strategy
+    // Agent is opt-in by its own id: route/UI select `amo-strategy-agent`.
     default: weatherAgent,
+    "amo-strategy-agent": strategyAgent,
+  },
+  workflows: {
+    "amo-strategy-plan": strategyPlanWorkflow,
   },
   // `mastra dev` serves Studio and an unauthenticated tool-execute API on this
   // port. With no `host` set, Mastra hands `hostname: undefined` to the Node
