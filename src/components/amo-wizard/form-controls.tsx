@@ -92,7 +92,7 @@ export function TextField({
         className={`${ui.input} ${error ? ui.invalid : ""}`}
         value={value}
         onChange={(event) => {
-          onChange(event.target.value);
+          onChange(event.target.validity.badInput ? "NaN" : event.target.value);
         }}
         placeholder={placeholder}
         autoComplete={autoComplete}

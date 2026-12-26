@@ -49,10 +49,10 @@ function WizardFooter({
     <footer className={ui.cardFooter}>
       <p className={ui.demoNote}>
         <FlagIcon className={ui.noteIcon} />
-        Demo data · draft revision {revision} · stored in this browser only
+        Saved to your account · draft revision {revision}
       </p>
       <button type="button" className={ui.textButton} onClick={onReset} disabled={busy}>
-        Reset demo draft
+        Reload saved plan
       </button>
     </footer>
   );

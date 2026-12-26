@@ -484,3 +484,17 @@ test("buildDashboardView is pure and repeatable for the same project", async () 
   assert.equal(first.selectedServices.length, 3);
   assert.equal(first.readiness.scopeIncluded.length, 3);
 });
+
+test("native dashboard rejects malformed database projects and does not fall back to demo storage", async () => {
+  const { createSupabaseDashboardSource } = await import("../src/lib/amo-dashboard/data");
+  const calls: string[] = [];
+  const query = {
+    select() { return this; },
+    order() { return this; },
+    limit() { return this; },
+    async maybeSingle() { return { data: { approved_brief: {} }, error: null }; },
+  };
+  const client = { from(table: string) { calls.push(table); return query; } } as unknown as NonNullable<Parameters<typeof createSupabaseDashboardSource>[0]>;
+  await assert.rejects(createSupabaseDashboardSource(client).loadProject(), { code: "CORRUPT_PROJECT" });
+  assert.deepEqual(calls, ["projects"]);
+});

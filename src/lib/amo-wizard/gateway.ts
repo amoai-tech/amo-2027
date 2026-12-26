@@ -39,6 +39,7 @@ import {
   type SaveWizardStepInput,
   type WizardDraft,
 } from "@/lib/contracts";
+import { createSupabaseWizardGateway } from "./supabase-gateway";
 import { buildApprovedProject, simulateDemoProgress } from "./approval";
 import { AmoWizardError, issuesFromZod } from "./errors";
 import {
@@ -266,7 +267,7 @@ class MockWizardGateway implements WizardGateway {
     existing: ApprovedProjectSnapshot,
   ): ApprovedProjectSnapshot {
     const now = this.now();
-    const recovered = markApproved(draft, { now });
+    const recovered = markApproved(draft, { now: existing.approvedAt });
     writeStoredDraft(storage, recovered, now, this.userId);
     return existing;
   }
@@ -383,7 +384,7 @@ const defaultGateways = new Map<string, WizardGateway>();
 export function getWizardGateway(userId: string): WizardGateway {
   const existing = defaultGateways.get(userId);
   if (existing) return existing;
-  const created = createMockWizardGateway({ userId });
+  const created = createSupabaseWizardGateway();
   defaultGateways.set(userId, created);
   return created;
 }

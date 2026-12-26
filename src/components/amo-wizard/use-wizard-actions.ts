@@ -155,16 +155,16 @@ export function useResetDraft({ gateway, load, feedback }: ActionContext): Reset
       if (busy) return;
       if (askFirst && typeof window !== "undefined") {
         const confirmed = window.confirm(
-          "Reset the demo draft? This clears the saved draft in this browser. A committed demo project stays on the dashboard.",
+          "Reload the saved plan? Unsaved form edits may be lost. Your approved project stays on the dashboard.",
         );
         if (!confirmed) return;
       }
       setBusy("resetting");
       clearMessages();
       try {
-        const fresh = await gateway.resetDraft();
+        const fresh = await gateway.startDraft();
         setDraft(fresh);
-        setViewStep(1);
+        setViewStep(deriveViewStep(fresh));
         setNotice(message);
       } catch (error) {
         setActionError(userMessage(error));
@@ -177,7 +177,7 @@ export function useResetDraft({ gateway, load, feedback }: ActionContext): Reset
 
   const resetDemo = useCallback(() => {
     void resetWith(
-      "Demo draft reset. The forms are prefilled with the real-estate demo data — edit anything you like.",
+      "Saved plan reloaded.",
       true,
     );
   }, [resetWith]);
@@ -195,21 +195,22 @@ export function useResetDraft({ gateway, load, feedback }: ActionContext): Reset
 /** Recover from a corrupt/unreadable draft by clearing it and starting fresh. */
 export function useRecoverFromLoadError({ gateway, load, feedback }: ActionContext): () => Promise<void> {
   const { setDraft, setViewStep, setLoadError } = load;
-  const { busy, setBusy, setNotice } = feedback;
+  const { busy, setBusy, setNotice, clearMessages } = feedback;
   return useCallback(async (): Promise<void> => {
     if (busy) return;
     setBusy("resetting");
+    clearMessages();
     try {
-      const fresh = await gateway.resetDraft();
+      const fresh = await gateway.startDraft();
       setDraft(fresh);
-      setViewStep(1);
-      setNotice("Demo data reset. The forms are prefilled with the real-estate demo data.");
+      setViewStep(deriveViewStep(fresh));
+      setNotice("Saved plan resumed.");
     } catch (error) {
       setLoadError(userMessage(error));
     } finally {
       setBusy(null);
     }
-  }, [gateway, busy, setDraft, setViewStep, setLoadError, setBusy, setNotice]);
+  }, [gateway, busy, setDraft, setViewStep, setLoadError, setBusy, setNotice, clearMessages]);
 }
 
 /** Navigate between reachable wizard steps, clearing transient messages. */

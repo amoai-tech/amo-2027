@@ -11,9 +11,9 @@
  * authorized server query requires no UI changes. Loading, empty and error
  * states plus a render error boundary keep the page resilient.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ApprovedProjectSnapshot } from "@/lib/contracts";
-import { resetDemoData, type DashboardDataSource } from "@/lib/amo-dashboard/data";
+import { type DashboardDataSource } from "@/lib/amo-dashboard/data";
 import { AmoShell } from "../amo-wizard/amo-ui";
 import { deriveDashboardView } from "./dashboard-model";
 import { DashboardSkeleton } from "./dashboard-skeleton";
@@ -50,23 +50,12 @@ interface DashboardAppProps {
   accountEmail?: string | null;
 }
 
-export function DashboardApp({ userId, source, accountEmail }: DashboardAppProps) {
-  const { state, retry } = useDashboardProject(userId, source);
-  const [resetError, setResetError] = useState<string | null>(null);
+export function DashboardApp(props: DashboardAppProps) {
+  return <DashboardAccount key={props.userId} {...props} />;
+}
 
-  const resetAndRetry = useCallback(() => {
-    setResetError(null);
-    try {
-      resetDemoData(userId);
-      retry();
-    } catch (error) {
-      setResetError(
-        error instanceof Error && error.message.trim() !== ""
-          ? error.message
-          : "The demo data could not be reset.",
-      );
-    }
-  }, [retry, userId]);
+function DashboardAccount({ userId, source, accountEmail }: DashboardAppProps) {
+  const { state, retry } = useDashboardProject(userId, source);
 
   return (
     <AmoShell active="dashboard" accountEmail={accountEmail}>
@@ -77,12 +66,7 @@ export function DashboardApp({ userId, source, accountEmail }: DashboardAppProps
           <DashboardError
             message={state.message}
             code={state.code}
-            resetError={resetError}
-            onRetry={() => {
-              setResetError(null);
-              retry();
-            }}
-            onReset={resetAndRetry}
+            onRetry={retry}
           />
         ) : null}
         {state.status === "ready" ? (

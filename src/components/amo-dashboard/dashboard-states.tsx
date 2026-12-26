@@ -27,8 +27,7 @@ export function DashboardEmpty() {
         </Link>
       </div>
       <p className={ui.stateFinePrint}>
-        Already have a saved draft? The wizard picks up where you left off. This demo stores data
-        in this browser only — no server is connected.
+        Already have a saved draft? The wizard picks up where you left off. Your saved plan is linked to your account.
       </p>
     </div>
   );
@@ -37,12 +36,10 @@ export function DashboardEmpty() {
 interface DashboardErrorProps {
   message: string;
   code: string | null;
-  resetError: string | null;
   onRetry: () => void;
-  onReset: () => void;
 }
 
-export function DashboardError({ message, code, resetError, onRetry, onReset }: DashboardErrorProps) {
+export function DashboardError({ message, onRetry }: DashboardErrorProps) {
   return (
     <div className={ui.stateCard} role="alert">
       <span className={ui.stateIcon} aria-hidden="true">
@@ -51,28 +48,16 @@ export function DashboardError({ message, code, resetError, onRetry, onReset }: 
       <p className={ui.eyebrow}>Dashboard</p>
       <h1 className={ui.stateTitle}>We could not load your project</h1>
       <p className={ui.stateText}>{message}</p>
-      {resetError ? (
-        <p className={ui.fieldError} role="alert">
-          <AlertIcon className={ui.fieldErrorIcon} />
-          {resetError}
-        </p>
-      ) : null}
       <div className={ui.actionsRow}>
         <button type="button" className={ui.primaryButton} onClick={onRetry}>
           Try again
         </button>
-        {code === "CORRUPT_PROJECT" ? (
-          <button type="button" className={ui.secondaryButton} onClick={onReset}>
-            Reset demo data
-          </button>
-        ) : null}
         <Link href="/wizard" className={ui.secondaryButton}>
           Open wizard
         </Link>
       </div>
       <p className={ui.stateFinePrint}>
-        If the saved demo data is damaged, resetting clears the demo draft and project in this
-        browser. No server data is touched.
+        Retrying does not delete your saved plan or project.
       </p>
     </div>
   );

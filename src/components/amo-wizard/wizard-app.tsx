@@ -88,7 +88,11 @@ function LoadErrorScreen({
   );
 }
 
-export function WizardApp({ userId, gateway: gatewayProp, accountEmail }: WizardAppProps) {
+export function WizardApp(props: WizardAppProps) {
+  return <WizardAccount key={props.userId} {...props} />;
+}
+
+function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardAppProps) {
   const gateway = gatewayProp ?? getWizardGateway(userId);
   const router = useRouter();
   const load = useWizardLoad(gateway);
@@ -105,6 +109,7 @@ export function WizardApp({ userId, gateway: gatewayProp, accountEmail }: Wizard
         message={load.load.message}
         busy={feedback.busy !== null}
         onRetry={() => {
+          feedback.clearMessages();
           load.retry();
         }}
         onReset={() => {

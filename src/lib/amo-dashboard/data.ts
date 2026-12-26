@@ -24,7 +24,8 @@
  * The UI's hook takes the signed-in user id and an optional source, so this
  * swap stays a one-line change.
  */
-import { approvedProjectSnapshotSchema } from "@/lib/contracts";
+import { approvedProjectSnapshotSchema, reviewSnapshotSchema } from "@/lib/contracts";
+import { createClient } from "@/lib/supabase/client";
 import type { ApprovedProjectSnapshot } from "@/lib/contracts";
 import { isAmoWizardError } from "@/lib/amo-wizard/errors";
 import {
@@ -126,13 +127,43 @@ export function createLocalDashboardSource(
   };
 }
 
+/** Authenticated read; database RLS determines ownership, never a client user ID. */
+export function createSupabaseDashboardSource(client = createClient()): DashboardDataSource {
+  return createDashboardSource(async () => {
+    const { data: row, error } = await client.from("projects")
+      .select("id, source_session_id, source_revision, name, status, approved_at, approved_brief, roadmap_phases(id, position, title, target_date, status, project_tasks(id, position, title, status, due_date, completed_at))")
+      .order("approved_at", { ascending: false }).order("id", { ascending: false })
+      .limit(1).maybeSingle();
+    if (error) throw new DashboardDataError("SERVER", "Unable to load your project.");
+    if (!row) return null;
+    const brief = reviewSnapshotSchema.safeParse(row.approved_brief);
+    if (!brief.success) throw new DashboardDataError("CORRUPT_PROJECT", "The saved project could not be validated.");
+    const parsed = approvedProjectSnapshotSchema.safeParse({
+      schemaVersion: 1, id: row.id, sourceSessionId: row.source_session_id,
+      sourceRevision: row.source_revision, name: row.name, status: row.status,
+      approvedAt: row.approved_at, approvedBrief: brief.data,
+      phases: [...row.roadmap_phases].sort((a, b) => a.position - b.position).map(phase => ({
+        id: phase.id, position: phase.position, title: phase.title,
+        targetDate: phase.target_date, status: phase.status,
+        serviceIds: brief.data.strategyBrief.roadmap.phases.find(p => p.position === phase.position)?.serviceIds,
+        tasks: [...phase.project_tasks].sort((a, b) => a.position - b.position).map(task => ({
+          id: task.id, position: task.position, title: task.title, status: task.status,
+          dueDate: task.due_date, completedAt: task.completed_at,
+        })),
+      })),
+    });
+    if (!parsed.success) throw new DashboardDataError("CORRUPT_PROJECT", "The saved project could not be validated.");
+    return parsed.data;
+  });
+}
+
 const defaultSources = new Map<string, DashboardDataSource>();
 
 /** Per-user dashboard source used by the UI; replace with the server source when ready. */
 export function getDashboardSource(userId: string): DashboardDataSource {
   const existing = defaultSources.get(userId);
   if (existing) return existing;
-  const created = createLocalDashboardSource(userId);
+  const created = createSupabaseDashboardSource();
   defaultSources.set(userId, created);
   return created;
 }

@@ -10,7 +10,7 @@ export function WizardLoading({ accountEmail }: { accountEmail?: string | null }
       <div className={ui.stateCard} role="status" aria-live="polite">
         <span className={ui.spinner} aria-hidden="true" />
         <h1 className={ui.stateTitle}>Loading your draft…</h1>
-        <p className={ui.stateText}>Reading the demo draft saved in this browser.</p>
+        <p className={ui.stateText}>Loading the plan saved to your account.</p>
       </div>
     </AmoShell>
   );
@@ -42,12 +42,11 @@ export function WizardLoadError({
             Try again
           </button>
           <button type="button" className={ui.secondaryButton} onClick={onReset} disabled={busy}>
-            Reset demo data
+            Resume saved plan
           </button>
         </div>
         <p className={ui.stateFinePrint}>
-          Resetting clears the saved demo draft and committed demo project in this browser. No
-          account or server business data is touched.
+          Recovery does not delete your saved plan or approved project.
         </p>
       </div>
     </AmoShell>

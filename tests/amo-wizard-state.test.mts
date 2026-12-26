@@ -744,3 +744,21 @@ test("simulated demo progress is contract-valid on its own and leaves zero-task 
   assert.equal(progress.total, 0);
   assert.equal(progress.percent, null);
 });
+
+
+test("native gateway rejects stale revisions and malformed RPC responses without fallback writes", async () => {
+  const { createSupabaseWizardGateway } = await import("../src/lib/amo-wizard/supabase-gateway");
+  const calls: string[] = [];
+  const client = {
+    async rpc(name: string) {
+      calls.push(name);
+      return name === "start_wizard"
+        ? { data: {}, error: null }
+        : { data: null, error: { code: "AMO03" } };
+    },
+  } as unknown as NonNullable<Parameters<typeof createSupabaseWizardGateway>[0]>;
+  const gateway = createSupabaseWizardGateway(client);
+  await assert.rejects(gateway.startDraft(), expectCode("CORRUPT_STATE"));
+  await assert.rejects(gateway.prepareReview({ sessionId: fixedUuid(900), expectedRevision: 1 }), expectCode("REVISION_CONFLICT"));
+  assert.deepEqual(calls, ["start_wizard", "prepare_review"]);
+});

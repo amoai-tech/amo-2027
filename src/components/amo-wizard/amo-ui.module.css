@@ -1715,6 +1715,7 @@
 }
 
 .createRow dd {
+  overflow-wrap: anywhere;
   margin: 0;
   font-weight: 560;
   color: var(--amo-ink);
