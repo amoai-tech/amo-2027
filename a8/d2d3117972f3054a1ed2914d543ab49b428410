@@ -1,0 +1,32 @@
+.codacy.yml
+  h_3704a4357ee52f 9
+docs/development/data-model.md
+  h_3704a4357ee52f 1,3-8,377-683
+docs/development/database.md
+  h_3704a4357ee52f 1,3-7,30-36,43,70,75-76,180-191,222,225-230,240-247,250-254,426-450,493-515
+package.json
+  h_3704a4357ee52f 22
+scripts/test-approval-concurrency.mjs
+  h_3704a4357ee52f 1-373
+src/lib/supabase/database.types.ts
+  h_3704a4357ee52f 108-119
+supabase/migrations/20261223000003_wizard_rpcs.sql
+  h_3704a4357ee52f 1-1205
+supabase/tests/rpc_approval_test.sql
+  h_3704a4357ee52f 1-560
+supabase/tests/rpc_wizard_test.sql
+  h_3704a4357ee52f 1-811
+supabase/tests/schema_test.sql
+  h_3704a4357ee52f 229-232,236,238-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8d2d3117972f3054a1ed2914d543ab49b428410",
+  "prompts": {},
+  "humans": {
+    "h_3704a4357ee52f": {
+      "author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
