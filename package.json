@@ -19,6 +19,7 @@
     "start:standalone": "node scripts/start-standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test:db": "supabase test db",
+    "test:approval-concurrency": "node scripts/test-approval-concurrency.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

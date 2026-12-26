@@ -226,16 +226,19 @@ SELECT is(
   (SELECT array_agg(p.proname::text ORDER BY p.proname)
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'private'),
-  ARRAY['current_owner_id', 'guard_wizard_session_immutable', 'set_task_completed_at', 'set_updated_at']::text[],
-  'private holds only the trigger/guard functions and the writer claim reader'
+  ARRAY['approve_wizard', 'approved_project_json', 'build_review_snapshot', 'current_owner_id',
+        'guard_wizard_session_immutable', 'prepare_review', 'require_owner_id', 'save_wizard_step',
+        'set_task_completed_at', 'set_updated_at', 'start_wizard', 'wizard_draft_json']::text[],
+  'private holds the AMO-39 trigger/guard functions + claim reader and the AMO-40/41 RPC helpers only'
 );
 
 SELECT is(
-  (SELECT count(*)::int
+  (SELECT array_agg(p.proname::text ORDER BY p.proname)
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'private' AND p.prosecdef),
-  0,
-  'no SECURITY DEFINER function exists yet (AMO-40/41 will own the writer helpers)'
+     JOIN pg_roles r ON r.oid = p.proowner
+    WHERE n.nspname = 'private' AND p.prosecdef AND r.rolname = 'amo_app_writer'),
+  ARRAY['approve_wizard', 'prepare_review', 'save_wizard_step', 'start_wizard']::text[],
+  'AMO-40/41 adds exactly four SECURITY DEFINER helpers, all owned by amo_app_writer'
 );
 
 SELECT ok(
