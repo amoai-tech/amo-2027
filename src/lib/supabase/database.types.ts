@@ -105,7 +105,18 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "approve_wizard":
+{ Args: { "p_expected_reviewed_revision"?: number,"p_expected_revision": number,"p_session_id": string }; Returns: Json
+                           },
+"prepare_review":
+{ Args: { "p_expected_revision": number,"p_session_id": string }; Returns: Json
+                           },
+"save_wizard_step":
+{ Args: { "p_answers": Json,"p_expected_revision": number,"p_session_id": string,"p_step": number,"p_suggestions"?: Json }; Returns: Json
+                           },
+"start_wizard":
+{ Args: { "p_session_id"?: string }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never
