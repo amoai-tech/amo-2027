@@ -1,9 +1,12 @@
----
 # audit-delta.mjs is a local CI helper that reads two trusted npm-audit JSON
 # report paths from argv. It is not an application endpoint; Codacy's generic
 # object-injection/readFileSync warnings are false positives for this tool.
+# verify-auth-local.mts is a local-only live auth verifier (loopback Supabase +
+# synthetic run-scoped credentials); it must never ship to the browser/server.
 exclude_paths:
   - "scripts/audit-delta.mjs"
+  - "scripts/verify-auth-local.mts"
+  - "scripts/test-approval-concurrency.mjs"  # local two-connection concurrency harness; not app code
 
 # Preserve pinned upstream skills; exclude vendored content from Markdownlint only.
 engines:
