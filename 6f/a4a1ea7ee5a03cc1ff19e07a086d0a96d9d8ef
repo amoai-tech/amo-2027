@@ -1,0 +1,23 @@
+src/components/amo-wizard/use-wizard-actions.ts
+  s_d0f497018e9467::t_9f87090d24e528 163-165
+src/components/amo-wizard/use-wizard-load.ts
+  s_d0f497018e9467::t_0434a5613ad9c7 36
+src/lib/amo-wizard/supabase-gateway.ts
+  s_d0f497018e9467::t_cfc659c43d403c 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fa4a1ea7ee5a03cc1ff19e07a086d0a96d9d8ef",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo <mde@socialmediaville.ca>"
+    }
+  }
+}
