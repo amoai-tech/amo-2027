@@ -47,3 +47,8 @@ engines:
       - "tests/amo-dashboard.test.mts"
       - "tests/amo-wizard-state.test.mts"
       - "tests/amo-wizard-validation.test.mts"
+
+  # Preserve pinned upstream skills; Markdownlint only.
+  markdownlint:
+    exclude_paths:
+      - ".agents/skills/**"
