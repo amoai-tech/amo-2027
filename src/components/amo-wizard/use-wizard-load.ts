@@ -15,6 +15,7 @@ import type { ViewStep, WizardLoad } from "./wizard-model";
 export interface WizardLoadApi {
   load: WizardLoad;
   viewStep: ViewStep;
+  formGeneration: number;
   setViewStep: (step: ViewStep) => void;
   setDraft: (draft: WizardDraft) => void;
   setLoadError: (message: string) => void;
@@ -25,6 +26,7 @@ export function useWizardLoad(gateway: WizardGateway): WizardLoadApi {
   const [load, setLoad] = useState<WizardLoad>({ status: "loading" });
   const [viewStep, setViewStep] = useState<ViewStep>(1);
   const [nonce, setNonce] = useState(0);
+  const [formGeneration, setFormGeneration] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,11 +54,12 @@ export function useWizardLoad(gateway: WizardGateway): WizardLoadApi {
 
   const setDraft = useCallback((draft: WizardDraft) => {
     setLoad({ status: "ready", draft });
+    setFormGeneration(value => value + 1);
   }, []);
 
   const setLoadError = useCallback((message: string) => {
     setLoad({ status: "error", message });
   }, []);
 
-  return { load, viewStep, setViewStep, setDraft, setLoadError, retry };
+  return { load, formGeneration, viewStep, setViewStep, setDraft, setLoadError, retry };
 }

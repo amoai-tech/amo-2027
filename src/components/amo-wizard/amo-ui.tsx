@@ -143,10 +143,10 @@ export function DemoBadge() {
   return (
     <span
       className={ui.demoBadge}
-      title="Demo data only — stored in this browser. No server calls are made."
+      title="Your plan is stored in Supabase under your signed-in account."
     >
       <span className={ui.demoDot} aria-hidden="true" />
-      Demo data
+      Account storage
     </span>
   );
 }
@@ -215,14 +215,14 @@ export function AmoShell({ active, children, accountEmail }: AmoShellProps) {
         </div>
       </header>
       <main id="amo-main" className={ui.main} tabIndex={-1}>
+        {active === "wizard" ? <p>Your business details, diagnostics and plan answers are saved to Supabase under your signed-in account as you continue. Approval also saves your project.</p> : null}
         {children}
       </main>
       <footer className={ui.footer}>
         <div className={ui.footerInner}>
           <p>AMO 2027 · Real-estate AI plan</p>
           <p>
-            Demo business data is stored in this browser only. Sign-in is handled by the account
-            service; no payment is connected.
+            Plan data is stored in Supabase under your account. No payment is connected.
           </p>
           {accountEmail !== undefined ? <FooterAccount email={accountEmail} /> : null}
         </div>

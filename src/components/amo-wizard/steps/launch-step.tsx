@@ -99,8 +99,7 @@ export function LaunchStep({
     <div className={ui.form}>
       <InfoNote tone="launch">
         Nothing has been created yet. Approving is the only action that creates a project — it
-        copies the frozen review at revision {snapshot.revision} into a new project. This is a
-        demo: the project is saved in this browser, not on a server.
+        copies the frozen review at revision {snapshot.revision} into a new project. The project is saved to Supabase under your account.
       </InfoNote>
       <section className={ui.section} aria-labelledby="launch-create">
         <h2 id="launch-create" className={ui.sectionTitle}>

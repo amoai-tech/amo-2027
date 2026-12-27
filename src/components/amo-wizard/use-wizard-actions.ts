@@ -64,7 +64,7 @@ export function useSubmitStep({
         const next = await gateway.saveStep(toSaveRequest(input, state.draft));
         setDraft(next);
         setViewStep((input.step + 1) as ViewStep);
-        setNotice(`Step ${input.step} saved to your draft in this browser.`);
+        setNotice(`Step ${input.step} saved to your account draft.`);
       } catch (error) {
         await handleActionError(error);
       } finally {
@@ -117,7 +117,7 @@ export function useApprove({
   feedback,
   handleActionError,
 }: ActionContext & { router: Router; handleActionError: ActionErrorHandler }): () => Promise<void> {
-  const { load: state, setDraft } = load;
+  const { load: state } = load;
   const { busy, setBusy, clearMessages } = feedback;
   return useCallback(
     async (): Promise<void> => {
@@ -128,15 +128,13 @@ export function useApprove({
         // The ONLY project-creating call. The gateway (future: approve_wizard
         // RPC) validates the frozen revision, commits the project and returns it.
         await gateway.approve({ sessionId: state.draft.id, expectedRevision: state.draft.revision });
-        const latest = await gateway.loadDraft();
-        if (latest) setDraft(latest);
         router.push("/app/dashboard");
       } catch (error) {
         await handleActionError(error);
         setBusy(null);
       }
     },
-    [gateway, router, state, busy, setDraft, setBusy, clearMessages, handleActionError],
+    [gateway, router, state, busy, setBusy, clearMessages, handleActionError],
   );
 }
 

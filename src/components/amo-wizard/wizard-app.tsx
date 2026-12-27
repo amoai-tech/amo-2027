@@ -137,6 +137,7 @@ function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardApp
     <WizardWorkspace
       draft={readyDraft}
       viewStep={load.viewStep}
+      formGeneration={load.formGeneration}
       derived={derived}
       actions={actions}
       feedback={feedback}

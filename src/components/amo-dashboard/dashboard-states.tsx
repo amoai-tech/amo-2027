@@ -127,7 +127,7 @@ export class DashboardErrorBoundary extends Component<{ children: ReactNode }, {
           </Link>
         </div>
         <p className={ui.stateFinePrint}>
-          Demo data is stored in this browser only. No server data was changed.
+          Retrying the read does not change your saved project.
         </p>
       </div>
     );

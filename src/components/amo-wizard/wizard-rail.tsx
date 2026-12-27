@@ -103,7 +103,7 @@ export function WizardRail({
       <p className={ui.railEyebrow}>AMO 2027 · Real-estate AI plan</p>
       <p className={ui.railTitle}>Four stages, then an explicit launch.</p>
       <p className={ui.railText}>
-        Answers save to this browser as you go. Nothing is created until you approve at Launch.
+        Answers save to your account as you go. Nothing is created until you approve at Launch.
       </p>
       <nav aria-label="Wizard steps">
         <ol className={ui.stepper}>

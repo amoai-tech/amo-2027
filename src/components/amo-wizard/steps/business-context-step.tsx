@@ -226,7 +226,7 @@ export function BusinessContextStep({
         busyLabel="Saving…"
         submitLabel="Save & continue"
         onBack={onBack}
-        note="Step 1 of 4 saved to this browser's draft store through the wizard boundary."
+        note="Step 1 of 4 saved to your account draft."
       />
     </form>
   );

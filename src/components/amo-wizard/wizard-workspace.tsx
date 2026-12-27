@@ -62,6 +62,7 @@ export interface WizardWorkspaceProps {
   draft: WizardDraft;
   viewStep: ViewStep;
   derived: WizardDerived;
+  formGeneration: number;
   actions: WizardActions;
   feedback: WizardFeedback;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -71,6 +72,7 @@ export interface WizardWorkspaceProps {
 export function WizardWorkspace({
   draft,
   viewStep,
+  formGeneration,
   derived,
   actions,
   feedback,
@@ -85,6 +87,7 @@ export function WizardWorkspace({
           <WizardAlerts actionError={feedback.actionError} notice={feedback.notice} />
           <WizardStepHeading step={viewStep} headingRef={headingRef} />
           <WizardStepBody
+            key={formGeneration}
             draft={draft}
             viewStep={viewStep}
             derived={derived}

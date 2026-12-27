@@ -73,8 +73,7 @@ export function WizardApproved({
           </h1>
           <p className={ui.stepLead}>
             <strong>{projectName}</strong> was created from the frozen review at revision{" "}
-            {draft.reviewedRevision} and approved on {approvedLabel}. It is saved in this browser
-            only — the demo project is not persisted to a server.
+            {draft.reviewedRevision} and approved on {approvedLabel}. It is saved to Supabase under your account.
           </p>
           {rows.length > 0 ? <SummaryList rows={rows} /> : null}
           <ApprovedActions busy={busy} onStartNewPlan={onStartNewPlan} />
