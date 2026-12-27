@@ -33,7 +33,7 @@ export function useWizardLoad(gateway: WizardGateway): WizardLoadApi {
     setLoad({ status: "loading" });
     void (async () => {
       try {
-        const draft = await gateway.startDraft();
+        const draft = (await gateway.loadDraft()) ?? await gateway.startDraft();
         if (controller.signal.aborted) return;
         setLoad({ status: "ready", draft });
         setViewStep(deriveViewStep(draft));

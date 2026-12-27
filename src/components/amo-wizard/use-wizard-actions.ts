@@ -160,7 +160,9 @@ export function useResetDraft({ gateway, load, feedback }: ActionContext): Reset
       setBusy("resetting");
       clearMessages();
       try {
-        const fresh = await gateway.startDraft();
+        const fresh = askFirst
+          ? (await gateway.loadDraft()) ?? await gateway.startDraft()
+          : await gateway.resetDraft();
         setDraft(fresh);
         setViewStep(deriveViewStep(fresh));
         setNotice(message);

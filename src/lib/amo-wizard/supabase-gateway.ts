@@ -35,7 +35,7 @@ export function createSupabaseWizardGateway(client = createClient()): WizardGate
     async loadDraft() {
       const result = await client.from("wizard_sessions")
         .select("id, schema_version, current_step, status, revision, reviewed_revision, review_snapshot, approved_at, created_at, updated_at, wizard_answers(step, answers, suggestions)")
-        .in("status", ["draft", "review"])
+        .in("status", ["draft", "review", "approved"])
         .order("updated_at", { ascending: false }).order("id", { ascending: false })
         .limit(1).maybeSingle();
       if (result.error) throw new AmoWizardError("STORAGE_UNAVAILABLE", "Unable to load your plan.");
