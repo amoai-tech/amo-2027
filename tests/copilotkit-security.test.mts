@@ -16,6 +16,25 @@ test('CopilotKit runtime requires the verified Supabase session', () => {
   assert.doesNotMatch(route, /status: 503/);
 });
 
+test('CopilotKit runtime fails closed on paid inference before building agents', () => {
+  assert.match(route, /paidInferenceGate\(session\.user\.id\)/);
+  assert.match(route, /if \(gate\) return gate/);
+  assert.ok(
+    route.indexOf('paidInferenceGate(session.user.id)') <
+      route.indexOf('createRuntimeForSession(session)'),
+    'the paid-inference gate must run before runtime/agent construction',
+  );
+
+  const gate = readFileSync(
+    new URL('../src/lib/copilotkit-runtime-gate.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(gate, /AMO_ENABLE_PAID_INFERENCE/);
+  assert.match(gate, /AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE/);
+  assert.match(gate, /status: 503/);
+  assert.match(gate, /status: 429/);
+});
+
 test('every CopilotKit request gets its own identity-scoped runtime', () => {
   assert.match(route, /createRuntimeForSession\(session\)/);
   assert.match(route, /createStrategyRequestContext\(\{ user \}\)/);

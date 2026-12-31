@@ -13,8 +13,10 @@
  *   - Mailpit recovery link -> /auth/confirm -> /auth/reset-password -> new login
  *   - token_hash + verifyOtp confirmation path (via local admin generateLink)
  *   - public resend-confirmation page is reachable
- *   - /api/copilotkit rejects anonymous requests with 401 (no 503 guard) and
- *     the authenticated runtime advertises its registered agents
+ *   - /api/copilotkit rejects anonymous requests with 401; the authenticated
+ *     runtime stays gated (503 by default) until paid inference is explicitly
+ *     approved. With the gate enabled, discovery advertises the registered
+ *     agents.
  *
  * SAFETY: refuses any non-loopback Supabase/app URL. Uses the local secret key
  * only from the environment (SUPABASE_SECRET_KEY, see .env.local) for admin
@@ -52,6 +54,9 @@ const MAILPIT_URL = (process.env.MAILPIT_URL ?? "http://127.0.0.1:54324")
   .replace(/\/$/, "");
 const EXPECT_API_STATUS = (
   process.env.AUTH_VERIFY_EXPECT_API_STATUS ?? "401"
+).trim();
+const EXPECT_AUTH_RUNTIME_STATUS = (
+  process.env.AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS ?? "503"
 ).trim();
 
 function assertLoopback(name: string, value: string): void {
@@ -402,14 +407,29 @@ async function main(): Promise<void> {
     await expectPage(jarA, "/wizard", 200, emailA);
   });
 
-  await step("authenticated runtime discovery advertises the registered agents", async () => {
+  await step("authenticated runtime is gated unless paid inference is approved", async () => {
+    if (EXPECT_AUTH_RUNTIME_STATUS === "") {
+      console.log("SKIP  authenticated runtime status check");
+      return;
+    }
     const response = await appFetch(jarA, "/api/copilotkit/info");
-    assert.equal(response.status, 200, `runtime info status ${response.status}`);
-    assert.match(response.headers.get("content-type") ?? "", /json/);
-    const body = (await response.json()) as { agents?: Record<string, unknown> };
-    assert.ok(body.agents, "runtime info must advertise its agents");
-    assert.ok("default" in body.agents, "runtime must advertise the default agent");
-    assert.ok("amo-strategy-agent" in body.agents, "runtime must advertise the strategy agent");
+    assert.equal(
+      response.status,
+      Number(EXPECT_AUTH_RUNTIME_STATUS),
+      `authenticated runtime status ${response.status}`,
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = (await response.json()) as {
+      agents?: Record<string, unknown>;
+      error?: string;
+    };
+    if (response.status === 200) {
+      assert.ok(body.agents, "runtime info must advertise its agents");
+      assert.ok("default" in body.agents, "runtime must advertise the default agent");
+      assert.ok("amo-strategy-agent" in body.agents, "runtime must advertise the strategy agent");
+    } else {
+      assert.ok(body.error, "gated runtime response should explain why");
+    }
   });
 
   await step("proxy refresh: an expired session cookie is refreshed and new cookies are sent", async () => {

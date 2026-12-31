@@ -7,6 +7,7 @@ import {
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
 import { getVerifiedSession, type VerifiedSession } from "@/lib/auth/require-user";
+import { paidInferenceGate } from "@/lib/copilotkit-runtime-gate";
 import { createStrategyRequestContext } from "@/mastra/strategy";
 
 // Each request carries Supabase session cookies and constructs its own runtime.
@@ -68,6 +69,12 @@ function createRuntimeForSession(session: VerifiedSession): CopilotRuntime {
 async function handleRequest(request: Request): Promise<Response> {
   const session = await getVerifiedSession();
   if (!session) return unauthorized();
+
+  // Fail closed in Preview/Production until paid inference is explicitly
+  // approved and a per-user rate limit is configured. Checked before any
+  // runtime, agent or model object is constructed for this request.
+  const gate = paidInferenceGate(session.user.id);
+  if (gate) return gate;
 
   const runtimeForRequest = createRuntimeForSession(session);
   const app = createCopilotEndpoint({
