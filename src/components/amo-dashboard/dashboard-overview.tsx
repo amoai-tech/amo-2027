@@ -10,7 +10,7 @@ export function DashboardHero({ view }: { view: DashboardView }) {
   return (
     <header className={ui.hero}>
       <div className={ui.heroMain}>
-        <p className={ui.eyebrow}>Approved project · Demo data</p>
+        <p className={ui.eyebrow}>Approved project</p>
         <h1 className={ui.heroTitle}>{view.name}</h1>
         <div className={ui.heroMeta}>
           <span className={`${ui.statusPill} ${ui.statusAccepted}`}>{view.statusLabel}</span>

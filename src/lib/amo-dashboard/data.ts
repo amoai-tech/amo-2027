@@ -1,16 +1,13 @@
 /**
- * AMO 2027 dashboard — data source boundary (localStorage MOCK).
+ * AMO 2027 dashboard — data source boundary.
  *
- * The dashboard never reads localStorage directly. It asks a
+ * The dashboard never reads Supabase or localStorage directly. It asks a
  * `DashboardDataSource` for the committed project and handles loading, empty
- * and error states. Today `createLocalDashboardSource(userId)` reads the demo
- * project committed by the mock approval boundary under the signed-in user's
- * storage key (`amo-2027:dashboard:project:v1:<userId>`); another account on
- * the same browser sees its own (empty) state. When the backend lands, replace
- * it with an owner-scoped server query that rehydrates
+ * and error states. The default `createSupabaseDashboardSource()` rehydrates
  * `approvedProjectSnapshotSchema` from `projects`, `roadmap_phases` and
  * `project_tasks` (RLS-protected; ownership is derived from verified claims,
- * never from the client):
+ * never from the client). The localStorage mock below remains for offline
+ * tests. The production source reads the owner-scoped rows directly:
  *
  * ```ts
  * const source = createDashboardSource(async () => {

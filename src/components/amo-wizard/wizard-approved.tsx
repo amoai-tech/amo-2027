@@ -67,7 +67,7 @@ export function WizardApproved({
           <span className={ui.approvedIcon} aria-hidden="true">
             <CheckCircleIcon />
           </span>
-          <p className={ui.eyebrow}>Launch complete · Demo project</p>
+          <p className={ui.eyebrow}>Launch complete · Project created</p>
           <h1 id="approved-title" className={ui.stepTitle} ref={headingRef} tabIndex={-1}>
             Your plan is approved
           </h1>

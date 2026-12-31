@@ -41,10 +41,9 @@ function withAuthState(source: NextResponse, target: NextResponse): NextResponse
  * - Authenticated requests to `/auth` -> 307 to the sanitized `next` target.
  * - Everything else passes through with any refreshed cookies attached.
  *
- * `/api/copilotkit` is intentionally not redirected here: its existing
- * fail-closed guard (503 outside development) is preserved until AMO-30
- * replaces the demo identity with a verified session gate. The proxy still
- * refreshes the session for authenticated API calls.
+ * `/api/copilotkit` is intentionally not redirected here: the route handler
+ * verifies the session itself and returns 401 for anonymous calls. The proxy
+ * still refreshes the session for authenticated API calls.
  *
  * `getClaims()` verifies the JWT signature/expiry (and refreshes when the
  * session is near expiry). `getSession()` is never trusted on its own.

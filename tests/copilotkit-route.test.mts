@@ -26,7 +26,7 @@ function runProbe(env: Record<string, string | undefined>) {
 }
 
 for (const managed of [true, false]) {
-  test(`route returns 503 for every HTTP method in production (managed=${managed})`, () => {
+  test(`route returns 401 for every unauthenticated HTTP method in production (managed=${managed})`, () => {
     const env: Record<string, string | undefined> = {
       NODE_ENV: "production",
       CPK_INTELLIGENCE_API_KEY: managed ? "probe-only-not-a-secret" : "",
@@ -34,7 +34,7 @@ for (const managed of [true, false]) {
     const results = runProbe(env);
     assert.equal(results.length, 4);
     for (const result of results) {
-      assert.equal(result.status, 503, result.method);
+      assert.equal(result.status, 401, result.method);
       assert.equal(result.cacheControl, "no-store", result.method);
       assert.deepEqual(JSON.parse(result.body), { error: "Authentication required" });
     }

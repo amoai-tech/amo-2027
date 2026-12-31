@@ -70,6 +70,32 @@ test("approved project snapshot validates structure, source revision and status"
   expectInvalid(approvedProjectSnapshotSchema, { ...makeApprovedProject(), schemaVersion: 2 }, "project version", "schemaVersion");
 });
 
+test("project name uses PostgreSQL character semantics for supplementary Unicode", () => {
+  const emoji = "😀";
+  expectValid(
+    approvedProjectSnapshotSchema,
+    makeApprovedProject({ name: emoji.repeat(200) }),
+    "200 supplementary characters",
+  );
+  expectValid(
+    approvedProjectSnapshotSchema,
+    makeApprovedProject({ name: "a".repeat(200) }),
+    "200 ASCII characters",
+  );
+  expectInvalid(
+    approvedProjectSnapshotSchema,
+    makeApprovedProject({ name: emoji.repeat(201) }),
+    "201 supplementary characters",
+    "name",
+  );
+  expectInvalid(
+    approvedProjectSnapshotSchema,
+    makeApprovedProject({ name: "a".repeat(201) }),
+    "201 ASCII characters",
+    "name",
+  );
+});
+
 test("progress counts exclude canceled tasks and handle zero denominators", () => {
   const progress = computeProjectProgress([
     {

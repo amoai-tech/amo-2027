@@ -14,10 +14,8 @@ function DashboardFootnote() {
     <p className={ui.dashboardFootnote}>
       <InfoIcon className={ui.noteIcon} />
       <span>
-        Demo project: one task is marked done and one canceled by the mock approval boundary so the
-        progress rule (canceled tasks excluded) is visible. Canceled tasks stay in the list with
-        their status. Replace the mock data source with the authorized project query to show real
-        task progress.
+        Task progress excludes canceled tasks from the total and percentage. Canceled tasks stay
+        in the list with their status.
       </span>
     </p>
   );

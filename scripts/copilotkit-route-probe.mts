@@ -1,6 +1,7 @@
 // Route-level probe: imports the real route module and invokes every exported
-// HTTP method. Run only with NODE_ENV=production so the temporary fail-closed
-// guard returns before any agent/model dispatch.
+// HTTP method. Without a verified Supabase session (and in this standalone
+// process, without a request cookie jar), the route must return 401 before any
+// agent/model dispatch.
 const route = await import("../src/app/api/copilotkit/[[...slug]]/route.ts");
 
 const calls = [

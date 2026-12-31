@@ -1,11 +1,10 @@
 /**
- * AMO 2027 wizard — client/server action boundary (MOCK implementation).
+ * AMO 2027 wizard — client/server action boundary.
  *
  * This is the ONLY place the UI mutates wizard/project state. The UI calls
- * these async methods; today they validate against the shared contracts and
- * persist to namespaced localStorage. When auth + RLS + the Supabase RPCs are
- * ready, replace `createMockWizardGateway()` with an RPC-backed gateway that
- * implements the same `WizardGateway` interface:
+ * these async methods; the default gateway calls the owner-scoped Supabase
+ * RPCs. The localStorage mock remains for offline tests and implements the
+ * same `WizardGateway` interface:
  *
  * | Gateway method | Supabase replacement (AMO-40/41)                              |
  * | -------------- | ------------------------------------------------------------- |
@@ -375,11 +374,9 @@ export function createMockWizardGateway(options: MockWizardGatewayOptions): Wiza
 const defaultGateways = new Map<string, WizardGateway>();
 
 /**
- * Per-user mock gateway used by the wizard UI (cached so the hook effect sees
- * a stable instance). Replace this factory (or inject a different
- * `WizardGateway` into the controller) with the RPC-backed implementation
- * when the backend is ready; the RPC gateway must derive ownership from the
- * verified session instead of trusting a client-supplied id.
+ * Per-user gateway used by the wizard UI (cached so the hook effect sees a
+ * stable instance). It derives ownership from the verified Supabase session
+ * instead of trusting a client-supplied id. Tests inject the mock gateway.
  */
 export function getWizardGateway(userId: string): WizardGateway {
   const existing = defaultGateways.get(userId);

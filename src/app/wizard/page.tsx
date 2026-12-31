@@ -15,8 +15,8 @@ export const metadata: Metadata = {
  * Protected four-stage wizard (AMO-51). Replaces the AMO-38 route placeholder.
  * `requireUser` is defense in depth on top of the proxy gate; the client
  * wizard reads/writes the draft through the isolated gateway
- * (`src/lib/amo-wizard/gateway.ts`), which is still the localStorage mock
- * until the real RPCs replace it.
+ * (`src/lib/amo-wizard/gateway.ts`), whose default calls the owner-scoped
+ * Supabase RPCs.
  */
 export default async function WizardPage() {
   const user = await requireUser("/wizard");

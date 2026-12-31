@@ -6,10 +6,10 @@
  *
  * All persistence and the approval commit go through the isolated
  * `WizardGateway` (`src/lib/amo-wizard/gateway.ts`), which validates against
- * the shared contracts. Today that gateway is a localStorage mock; the lead
- * replaces it with the Supabase RPCs without changing this component. The
- * Launch "Approve & create project" button is the only caller of
- * `gateway.approve`, and it never builds a project from local UI state.
+ * the shared contracts. The default gateway calls the Supabase RPCs; the mock
+ * gateway remains for offline tests. The Launch "Approve & create project"
+ * button is the only caller of `gateway.approve`, and it never builds a
+ * project from local UI state.
  *
  * State and actions live in small hooks (`use-wizard-*.ts`); presentation is
  * split across `wizard-workspace.tsx`, `wizard-state-screens.tsx`,

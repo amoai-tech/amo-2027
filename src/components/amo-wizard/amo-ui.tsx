@@ -163,7 +163,7 @@ export function BrandLink() {
 
 /**
  * Page shell shared by `/wizard` and `/app/dashboard`: skip link, top bar with
- * primary navigation and a visible "Demo data" indicator, main landmark and
+ * primary navigation and a visible "Account storage" indicator, main landmark and
  * footer. `active` marks the current section with `aria-current="page"`.
  */
 function FooterAccount({ email }: { email: string | null | undefined }) {

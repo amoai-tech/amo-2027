@@ -6,10 +6,10 @@
  * Reads the committed project through the `DashboardDataSource` boundary
  * (`src/lib/amo-dashboard/data.ts`) and derives all display data with
  * `buildDashboardView` during render (`useMemo` + try/catch), so the content
- * never flashes an error card before appearing. Today the source is the mock
- * localStorage project written by the approval boundary; swapping it for the
- * authorized server query requires no UI changes. Loading, empty and error
- * states plus a render error boundary keep the page resilient.
+ * never flashes an error card before appearing. The default source is the
+ * owner-scoped Supabase query; the localStorage source remains for offline
+ * tests. Loading, empty and error states plus a render error boundary keep the
+ * page resilient.
  */
 import { useMemo } from "react";
 import type { ApprovedProjectSnapshot } from "@/lib/contracts";

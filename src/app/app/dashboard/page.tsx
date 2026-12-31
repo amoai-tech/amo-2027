@@ -15,7 +15,8 @@ export const metadata: Metadata = {
  * Protected approved-project dashboard (AMO-51). `/app` is a proxy-protected
  * prefix; `requireUser` is the defense-in-depth check for direct rendering.
  * The dashboard reads the committed project through `DashboardDataSource`
- * (`src/lib/amo-dashboard/data.ts`), still the localStorage mock for now.
+ * (`src/lib/amo-dashboard/data.ts`), whose default is the owner-scoped
+ * Supabase query.
  */
 export default async function DashboardPage() {
   const user = await requireUser("/app/dashboard");

@@ -6,46 +6,75 @@ import {
 } from "@copilotkit/runtime/v2";
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
-import { guardManagedChat } from "@/lib/managed-chat-guard";
+import { getVerifiedSession, type VerifiedSession } from "@/lib/auth/require-user";
+import { createStrategyRequestContext } from "@/mastra/strategy";
 
-// AMO-30 must replace the demo identity with a verified server session.
+// Each request carries Supabase session cookies and constructs its own runtime.
+// Node.js is required by Mastra and the local AG-UI bridge.
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const managedKey = process.env.CPK_INTELLIGENCE_API_KEY;
-const localDemo = process.env.NODE_ENV === "development";
+const localDevelopment = process.env.NODE_ENV === "development";
 
-const runtime = new CopilotRuntime({
-  agents: createLocalAgents(),
-  // --- copilotkit:intelligence (remove this block to opt out) ---
-  ...(managedKey && localDemo
-    ? {
-        intelligence: new CopilotKitIntelligence({
-          apiKey: managedKey,
-          ...(process.env.INTELLIGENCE_API_URL
-            ? { apiUrl: process.env.INTELLIGENCE_API_URL }
-            : {}),
-          ...(process.env.INTELLIGENCE_GATEWAY_WS_URL
-            ? { wsUrl: process.env.INTELLIGENCE_GATEWAY_WS_URL }
-            : {}),
-        }),
-        // Demo stub — replace with your real auth-derived user identity before any
-        // multi-user deployment, or all users share one thread history. The id
-        // must correspond to a user that exists in CopilotKit Intelligence;
-        // an unknown id (like this literal) can make thread operations fail.
-        identifyUser: () => ({ id: "demo-user", name: "Demo User" }),
-      }
-    : { runner: new InMemoryAgentRunner() }),
-  // --- /copilotkit:intelligence ---
-});
+function unauthorized(): Response {
+  return Response.json(
+    { error: "Authentication required" },
+    { status: 401, headers: { "cache-control": "no-store" } },
+  );
+}
 
-const app = createCopilotEndpoint({
-  runtime,
-  basePath: "/api/copilotkit",
-});
+/**
+ * Build one runtime for the verified user. The agent resource id and the
+ * Mastra request context come only from the server-verified session, never
+ * from the request body, AG-UI context, headers or a client thread id.
+ */
+function createRuntimeForSession(session: VerifiedSession): CopilotRuntime {
+  const user = {
+    id: session.user.id,
+    ...(session.user.email ? { email: session.user.email } : {}),
+  };
+  const requestContext = createStrategyRequestContext({ user });
+  const agents = createLocalAgents({
+    requestContext,
+    resourceId: session.user.id,
+  });
 
-const dispatch = handle(app);
+  return new CopilotRuntime({
+    agents,
+    // Managed Intelligence/threads stay opt-in for local development only.
+    // Preview and Production use the per-request in-memory runner and never a
+    // shared demo identity.
+    ...(managedKey && localDevelopment
+      ? {
+          intelligence: new CopilotKitIntelligence({
+            apiKey: managedKey,
+            ...(process.env.INTELLIGENCE_API_URL
+              ? { apiUrl: process.env.INTELLIGENCE_API_URL }
+              : {}),
+            ...(process.env.INTELLIGENCE_GATEWAY_WS_URL
+              ? { wsUrl: process.env.INTELLIGENCE_GATEWAY_WS_URL }
+              : {}),
+          }),
+          identifyUser: () => ({
+            id: user.id,
+            name: user.email ?? user.id,
+          }),
+        }
+      : { runner: new InMemoryAgentRunner() }),
+  });
+}
 
-function handleRequest(request: Request) {
-  // Never silently fall back to anonymous chat when managed auth is expected.
-  return guardManagedChat(Boolean(managedKey), localDemo) ?? dispatch(request);
+async function handleRequest(request: Request): Promise<Response> {
+  const session = await getVerifiedSession();
+  if (!session) return unauthorized();
+
+  const runtimeForRequest = createRuntimeForSession(session);
+  const app = createCopilotEndpoint({
+    runtime: runtimeForRequest,
+    basePath: "/api/copilotkit",
+  });
+  return handle(app)(request);
 }
 
 export const GET = handleRequest;

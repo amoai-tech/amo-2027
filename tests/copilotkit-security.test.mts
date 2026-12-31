@@ -1,19 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guardManagedChat } from '../src/lib/managed-chat-guard.ts';
+import { readFileSync } from 'node:fs';
 
-test('managed chat fails closed outside development regardless of managed key', async () => {
-  for (const managed of [true, false]) {
-    for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) {
-      const response = guardManagedChat(managed, false);
-      assert.equal(response?.status, 503, `${method} managed=${managed}`);
-      assert.deepEqual(await response?.json(), { error: 'Authentication required' });
-      assert.equal(response?.headers.get('cache-control'), 'no-store');
-    }
-  }
+const route = readFileSync(
+  new URL('../src/app/api/copilotkit/[[...slug]]/route.ts', import.meta.url),
+  'utf8',
+);
+
+test('CopilotKit runtime requires the verified Supabase session', () => {
+  assert.match(route, /getVerifiedSession\(\)/);
+  assert.match(route, /if \(!session\) return unauthorized\(\)/);
+  assert.match(route, /status: 401/);
+  assert.match(route, /cache-control.*no-store/);
+  assert.doesNotMatch(route, /guardManagedChat/);
+  assert.doesNotMatch(route, /status: 503/);
 });
 
-test('development mode retains local demo behavior', () => {
-  assert.equal(guardManagedChat(true, true), undefined);
-  assert.equal(guardManagedChat(false, true), undefined);
+test('every CopilotKit request gets its own identity-scoped runtime', () => {
+  assert.match(route, /createRuntimeForSession\(session\)/);
+  assert.match(route, /createStrategyRequestContext\(\{ user \}\)/);
+  assert.match(route, /createLocalAgents\(\{[\s\S]*resourceId: session\.user\.id/);
+  assert.match(route, /identifyUser: \(\) => \(\{[\s\S]*id: user\.id/);
+  assert.doesNotMatch(route, /demo-user|Demo User/);
 });

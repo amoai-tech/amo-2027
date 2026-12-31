@@ -84,10 +84,12 @@ test("proxy entry point and protected pages are wired", () => {
   }
 });
 
-test("the existing non-development CopilotKit fail-closed guard is preserved", () => {
+test("CopilotKit uses the verified server session instead of the removed fail-closed guard", () => {
   const route = read("src/app/api/copilotkit/[[...slug]]/route.ts");
-  assert.match(route, /guardManagedChat/);
-  assert.doesNotMatch(route, /signIn|requireUser|getClaims/);
+  assert.match(route, /getVerifiedSession/);
+  assert.match(route, /createStrategyRequestContext/);
+  assert.match(route, /resourceId: session\.user\.id/);
+  assert.doesNotMatch(route, /guardManagedChat|demo-user|status: 503/);
 });
 
 test("browser client only imports the browser-safe Supabase helper", () => {
