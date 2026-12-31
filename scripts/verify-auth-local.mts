@@ -13,7 +13,10 @@
  *   - Mailpit recovery link -> /auth/confirm -> /auth/reset-password -> new login
  *   - token_hash + verifyOtp confirmation path (via local admin generateLink)
  *   - public resend-confirmation page is reachable
- *   - /api/copilotkit keeps its existing fail-closed non-development 503 guard
+ *   - /api/copilotkit rejects anonymous requests with 401; the authenticated
+ *     runtime stays gated (503 by default) until paid inference is explicitly
+ *     approved. With the gate enabled, discovery advertises the registered
+ *     agents.
  *
  * SAFETY: refuses any non-loopback Supabase/app URL. Uses the local secret key
  * only from the environment (SUPABASE_SECRET_KEY, see .env.local) for admin
@@ -50,7 +53,10 @@ const MAILPIT_URL = (process.env.MAILPIT_URL ?? "http://127.0.0.1:54324")
   .trim()
   .replace(/\/$/, "");
 const EXPECT_API_STATUS = (
-  process.env.AUTH_VERIFY_EXPECT_API_STATUS ?? "503"
+  process.env.AUTH_VERIFY_EXPECT_API_STATUS ?? "401"
+).trim();
+const EXPECT_AUTH_RUNTIME_STATUS = (
+  process.env.AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS ?? "503"
 ).trim();
 
 function assertLoopback(name: string, value: string): void {
@@ -401,6 +407,31 @@ async function main(): Promise<void> {
     await expectPage(jarA, "/wizard", 200, emailA);
   });
 
+  await step("authenticated runtime is gated unless paid inference is approved", async () => {
+    if (EXPECT_AUTH_RUNTIME_STATUS === "") {
+      console.log("SKIP  authenticated runtime status check");
+      return;
+    }
+    const response = await appFetch(jarA, "/api/copilotkit/info");
+    assert.equal(
+      response.status,
+      Number(EXPECT_AUTH_RUNTIME_STATUS),
+      `authenticated runtime status ${response.status}`,
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = (await response.json()) as {
+      agents?: Record<string, unknown>;
+      error?: string;
+    };
+    if (response.status === 200) {
+      assert.ok(body.agents, "runtime info must advertise its agents");
+      assert.ok("default" in body.agents, "runtime must advertise the default agent");
+      assert.ok("amo-strategy-agent" in body.agents, "runtime must advertise the strategy agent");
+    } else {
+      assert.ok(body.error, "gated runtime response should explain why");
+    }
+  });
+
   await step("proxy refresh: an expired session cookie is refreshed and new cookies are sent", async () => {
     const before = readSession(jarA);
     assert.ok(before, "expected a session before refresh");
@@ -708,7 +739,7 @@ async function main(): Promise<void> {
     assert.equal(readSession(jar), null);
   });
 
-  await step("/api/copilotkit keeps its existing fail-closed non-development guard", async () => {
+  await step("/api/copilotkit rejects anonymous requests with 401", async () => {
     if (EXPECT_API_STATUS === "") {
       console.log("SKIP  /api/copilotkit status check (AUTH_VERIFY_EXPECT_API_STATUS empty)");
       return;
@@ -721,7 +752,7 @@ async function main(): Promise<void> {
     assert.equal(response.status, Number(EXPECT_API_STATUS), `API status ${response.status}`);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const body = (await response.json()) as { error?: string };
-    if (response.status === 503) {
+    if (response.status === 401) {
       assert.equal(body.error, "Authentication required");
     }
   });

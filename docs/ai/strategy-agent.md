@@ -25,9 +25,10 @@ deployment was exercised. Auth/RLS are intentionally **not** on this branch; see
 | `src/agent.ts` | Backward-compatible `createLocalAgents({ requestContext?, resourceId? })` so the lead can mount per-request user context without changing the demo default. |
 | `tests/strategy-agent*.test.mts` + `tests/fixtures/strategy/helpers.mts` | 25 offline tests across four files (Mastra/AI SDK mock models only, `fetch` disabled): agent identity/mocks, tool identity/validation, brief/roadmap/invalidation, ranking/workflow/CAS-store seam. |
 
-Not changed: `src/app/api/copilotkit/**`, `src/lib/managed-chat-guard.ts`, `src/lib/auth/**`,
-`src/proxy.ts`, auth pages, `src/lib/contracts/**`, the demo weather agent, `package.json`
-/ lockfile. No push, merge, deploy, Linear change, remote DB access or paid model call.
+At the time of that PR: not changed were `src/app/api/copilotkit/**`, the temporary
+`managed-chat-guard`, `src/lib/auth/**`, `src/proxy.ts`, auth pages, `src/lib/contracts/**`,
+the demo weather agent, `package.json` / lockfile. Subsequent AMO-30 wiring replaced the
+runtime guard and added per-request identity (see the integration notes below).
 
 ## Agent / tools / workflow design
 
@@ -201,13 +202,22 @@ Behaviour-preserving hardening applied after the first PR #11 head (`3f56856`):
 
 ## Integration notes for the lead
 
-### Current route/auth state (unchanged by this work)
+### Current route/auth state (AMO-30 wiring)
 
-`src/app/api/copilotkit/[[...slug]]/route.ts` still builds one module-scope
-`CopilotRuntime` with `createLocalAgents()` (no per-request identity), `identifyUser:
-() => ({ id: "demo-user", name: "Demo User" })` for managed Intelligence, and the
-non-development 503 guard is intact. The guard is not weakened, and no 401 gate, Supabase
-session check, `src/lib/auth/**` or `src/proxy.ts` change was made.
+`src/app/api/copilotkit/[[...slug]]/route.ts` now verifies every request with
+`getVerifiedSession()` and returns `401` for anonymous calls. It builds a fresh
+`CopilotRuntime`, strategy `RequestContext` and local agent registry per
+request from the verified user, and uses that user for `resourceId` and (when
+managed Intelligence is explicitly enabled for local development) `identifyUser`.
+There is no module-scope runtime and no shared `demo-user` identity. Paid model
+inference is fail-closed in Preview/Production: after authentication,
+`paidInferenceGate()` returns `503` unless `AMO_ENABLE_PAID_INFERENCE` is
+exactly `"true"`. When enabled it also requires a positive
+`AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE` and enforces a per-user request
+limit (`429` when exceeded). The gate runs before any runtime, agent or model
+object is constructed for the request. Only when the gate allows the request
+does the handler return the normal CopilotKit runtime response, including
+`/info` discovery. Development and test keep the local demo path open.
 
 ### Supplying user identity and thread ownership
 
@@ -222,30 +232,25 @@ The pieces already in place:
   behaviour. `@ag-ui/mastra` copies the agent's `RequestContext` per run and adds the
   AG-UI page context, so the tools see the user passed at construction.
 
-Recommended wiring (lead-owned):
+Wiring status:
 
-1. **Verify the Supabase session before dispatch** (AMO-30): replace the temporary
-   non-development 503 with a real server-side session check that returns **401** when
-   there is no verified user, and keep failing closed in Preview/Production. Derive
-   `user.id` from verified claims (`auth.uid()`/`getUser()`), never from the request body,
-   AG-UI `context`, `forwardedProps`, headers or the client thread id.
-2. **Build the RequestContext per request** from that verified user, e.g.
-   `const requestContext = createStrategyRequestContext({ user, store: supabaseStore })`.
-   Do **not** create a module-scope context or a module-scope `CopilotRuntime` that
-   captures one user: the current route's module-scope runtime is exactly why per-request
-   wiring is still needed.
-3. **Build the local agents/runtime per request** with
-   `createLocalAgents({ requestContext, resourceId: user.id })` (or call
-   `MastraAgent.getLocalAgent`/`getLocalAgents` with `requestContext` + `resourceId`).
-   A per-request `CopilotRuntime`/endpoint or an equivalent per-request agent factory is
-   required; agent construction is cheap and carries no I/O.
-4. **Managed Intelligence / threads (AMO-72):** replace `identifyUser: () => ({ id:
-   "demo-user", ... })` with the verified user (`id: user.id`, name/email from the
-   session). Treat the client `threadId` as a lookup key only: confirm the thread belongs
-   to the verified user before streaming/resuming, and scope local history by the verified
-   user/resource. Do not enable managed threads for Preview/Production until that ownership
-   check and the 401 gate are in place. The demo `InMemoryAgentRunner` keeps history in
-   process memory and is not a durable multi-user store.
+1. **Verify the Supabase session before dispatch** — done: the route uses
+   `getVerifiedSession()` (`getClaims()` + `getUser()`) and returns **401** for
+   anonymous requests. `user.id` comes only from the verified session, never
+   from the body, AG-UI context, headers or a client thread id. The
+   paid-inference gate then returns **503** in built environments unless the
+   explicit approval flag and per-user rate limit are configured.
+2. **Build the RequestContext per request** — done: the route calls
+   `createStrategyRequestContext({ user })` from the verified session. Do not
+   move this back to module scope.
+3. **Build the local agents/runtime per request** — done: the route calls
+   `createLocalAgents({ requestContext, resourceId: user.id })` and constructs
+   a fresh `CopilotRuntime`/endpoint for each request.
+4. **Managed Intelligence / threads (AMO-72, still open):** the route uses the
+   verified user for `identifyUser` when managed Intelligence is explicitly
+   enabled for local development. Preview/Production keep the per-request
+   `InMemoryAgentRunner` and do not enable managed threads. Thread ownership
+   checks, resumable history and restart persistence remain AMO-72.
 5. **Workspace persistence:** `StrategyWorkspaceStore.get`/`set` always return Promises,
    so a Supabase-backed async store can be injected under
    `"amo.strategyStore"` (or via `createStrategyRequestContext({ store })`) with no tool
@@ -276,14 +281,17 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
 
 ### What remains for AMO-30 / AMO-72
 
-- **AMO-30:** verified server identity on every CopilotKit request; real **401** gate
-  (replacing the non-development 503 only as part of that secure wiring, not by weakening
-  it); per-request runtime/agent context as above; server-owned `identifyUser`; thread
-  ownership checks; durable, owner-scoped workspace store; logging/observability and
-  redaction; end-to-end 401/401→200/thread-isolation tests.
-- **AMO-72:** managed Intelligence `identifyUser` with the real user; thread
-  list/resume/restart ownership; no shared `demo-user`; restart persistence; hosted
-  browser verification.
+- **AMO-30:** verified server identity and the real **401** gate are implemented;
+  per-request runtime/agent context and server-owned `identifyUser` are wired.
+  Paid inference is fail-closed in built environments unless explicitly approved
+  and rate-limited; the current limiter is per-instance. Still open: a durable
+  paid-inference limiter/spend cap, thread ownership checks, a durable
+  owner-scoped workspace store (the route currently attaches no store, so
+  strategy tools fail closed outside development), logging/observability and
+  redaction, and the end-to-end 401/401→200/thread-isolation suite.
+- **AMO-72:** managed Intelligence stays local-development-only; thread
+  list/resume/restart ownership, restart persistence and hosted browser verification
+  remain open.
 - **Live NVIDIA smoke (not run here):** set `COPILOTKIT_AGENT_MODEL` to the
   OpenAI-compatible provider/model and `OPENAI_BASE_URL` (plus the provider key) in the
   deploy environment, then verify streaming, tool continuation (multi-step tool calls)

@@ -108,14 +108,31 @@ redirect target; the rendered form value and every redirect are sanitized.
 
 ### `/api/copilotkit`
 
-**Deliberately unchanged in AMO-38.** The existing fail-closed guard
-(`503 {"error":"Authentication required"}`, `cache-control: no-store` for every
-method outside development) is preserved, and the development starter demo on
-`/` keeps working. The proxy still refreshes the session for API requests, but
-it does not redirect or return 401 there. AMO-30 owns replacing the demo
-identity with the verified Supabase session and a 401 gate; do not weaken the
-503 guard before then. A boundary test asserts the route still imports
-`guardManagedChat` and was not wired to a partial auth path.
+AMO-30 replaces the temporary 503 guard with the verified Supabase session:
+
+- every method calls `getVerifiedSession()` (the same `getClaims()` +
+  `getUser()` check used by protected pages); unauthenticated requests receive
+  `401 {"error":"Authentication required"}` with `cache-control: no-store`;
+- the route builds a fresh `CopilotRuntime`, Mastra request context and agent
+  registry for the verified user on every request. `resourceId` and the server
+  `RequestContext` come only from the session, never from the request body,
+  AG-UI context, headers or a client thread id;
+- there is no shared `demo-user` identity. Managed Intelligence/threads remain
+  opt-in for local development only; Preview/Production use the per-request
+  in-memory runner. Durable thread persistence and cross-request history
+  ownership remain AMO-72 work.
+- **Paid model inference is fail-closed in built environments.** After the
+  session check, Preview/Production return `503` unless
+  `AMO_ENABLE_PAID_INFERENCE` is exactly `"true"`. When enabled,
+  `AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE` is also required and the route
+  applies a per-verified-user request limit. Missing or invalid rate-limit
+  configuration keeps the gate at `503`; an exceeded limit returns `429`.
+  The current limiter is per serverless instance, so a durable limiter and
+  spend budget must be approved before enabling the flag in a shared
+  environment. Development and test keep the local demo path open.
+
+The proxy still refreshes the session for API requests, but it does not
+redirect or return 401 there; the route handler owns the API response.
 
 ## 4. Environment variables
 
@@ -126,8 +143,11 @@ identity with the verified Supabase session and a 401 gate; do not weaken the
 | `NEXT_PUBLIC_SITE_URL` | server (email links) | Canonical app origin (`http://localhost:3000` local). Must be allowlisted in Supabase Auth URL Configuration |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | local verification script only | Server-only; never `NEXT_PUBLIC_*`, never imported by `src/`. Local secrets from `supabase status`; used for synthetic-user lookup/cleanup + `generateLink` |
 | `AUTH_VERIFY_APP_URL` | local verification script | Running app origin (default `http://localhost:3000`) |
-| `AUTH_VERIFY_EXPECT_API_STATUS` | local verification script | Expected `/api/copilotkit` status; default `503` for a production build. Set empty to skip when running `next dev` |
+| `AUTH_VERIFY_EXPECT_API_STATUS` | local verification script | Expected anonymous `/api/copilotkit` status; default `401`. Set empty to skip the check |
+| `AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS` | local verification script | Expected authenticated `/api/copilotkit` status; default `503` (gate closed). Set `200` only when the running app has approved paid inference enabled; set empty to skip |
 | `MAILPIT_URL` | local verification script | Default `http://127.0.0.1:54324` |
+| `AMO_ENABLE_PAID_INFERENCE` | Preview/Production server | Failure gate for paid model calls. Absent/`false` → authenticated runtime `503`. Only set after explicit approval |
+| `AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE` | Preview/Production server | Required positive integer when the flag is enabled; per-user request limit |
 
 `.env.example` documents placeholders only. `.env.local` is git-ignored; never
 commit real keys. Supabase local redirect URLs in `supabase/config.jsonc`
@@ -198,7 +218,9 @@ AUTH_VERIFY_APP_URL=http://localhost:3100 npm run verify:auth:local
 11. `token_hash` + `verifyOtp` path via local `admin.generateLink` (also carries
    an OTP AMR);
 12. invalid confirm token → `/auth/auth-code-error` (safe, no external next);
-13. `/api/copilotkit` still returns the fail-closed `503` on a production build.
+13. anonymous `/api/copilotkit` requests return `401`; the authenticated
+    runtime stays at `503` unless paid inference is explicitly enabled with a
+    valid rate limit (then discovery returns `200`).
 
 Synthetic users are deleted in a `finally` block when `SUPABASE_SECRET_KEY` is
 available. The script never prints keys, passwords or tokens. Mailpit:
@@ -269,8 +291,10 @@ Before enabling auth on a hosted environment:
   confirmations disabled, so an actual `email_not_confirmed` response and the
   resend SMTP delivery were not exercised live. They require a
   confirmations-enabled environment (hosted/preview) to verify.
-- `/api/copilotkit` remains fail-closed `503` outside development and uses the
-  demo identity in development; full request-scoped identity/401 is AMO-30.
+- `/api/copilotkit` verifies the Supabase session and builds per-request
+  identity-scoped agents; anonymous requests return `401`. Paid inference is
+  fail-closed in Preview/Production until explicitly approved and rate-limited.
+  Managed thread persistence/ownership remains AMO-72.
 - A stateless access token stays cryptographically valid until `exp` after
   sign-out; the proxy alone (`getClaims`) cannot detect revocation. Protected
   pages call `getUser()` (via `requireUser`) so revoked/deleted sessions are

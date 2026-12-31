@@ -70,7 +70,7 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Standalone server and fail-closed chat smoke test
+      - name: Standalone server and anonymous runtime rejection smoke test
         shell: bash
         run: |
           set -euo pipefail
@@ -92,7 +92,7 @@ jobs:
           chat_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/copilotkit)
           echo "standalone smoke: home=$home_code chat=$chat_code"
           test "$home_code" = "200"
-          test "$chat_code" = "503"
+          test "$chat_code" = "401"
 
       - name: Audit production dependencies (fail on critical)
         run: npm audit --omit=dev --audit-level=critical
