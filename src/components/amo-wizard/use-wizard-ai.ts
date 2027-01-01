@@ -8,21 +8,12 @@ import {
 import type { StepAnswerInput } from "@/lib/amo-wizard/state";
 import type { WizardGateway } from "@/lib/amo-wizard/gateway";
 
-export interface WizardAiApi {
-  workspace: StrategyWorkspaceState;
-  available: boolean;
-  loading: boolean;
-  error: string | null;
-  refresh: () => Promise<void>;
-  sync(input: StepAnswerInput): Promise<void>;
-}
-
 /**
  * Load and synchronize the durable AI strategy workspace for the wizard.
  * Gateway AI methods are optional: offline-only/mock gateways simply have no
  * assistant workspace and the wizard remains fully functional.
  */
-export function useWizardAiWorkspace(gateway: WizardGateway): WizardAiApi {
+export function useWizardAiWorkspace(gateway: WizardGateway) {
   const available = Boolean(gateway.loadAiWorkspace);
   const [workspace, setWorkspace] = useState<StrategyWorkspaceState>(() =>
     emptyStrategyWorkspaceState(),
@@ -79,3 +70,5 @@ export function useWizardAiWorkspace(gateway: WizardGateway): WizardAiApi {
 
   return { workspace, available, loading, error, refresh, sync };
 }
+
+export type WizardAiApi = ReturnType<typeof useWizardAiWorkspace>;

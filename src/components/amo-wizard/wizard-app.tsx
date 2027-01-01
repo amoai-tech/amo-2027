@@ -100,7 +100,7 @@ function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardApp
   const feedback = useWizardFeedback();
   const draft = load.load.status === "ready" ? load.load.draft : undefined;
   const ai = useWizardAiWorkspace(gateway);
-  const derived = useWizardDerived(draft, ai.workspace);
+  const derived = useWizardDerived(ai.workspace, draft);
   const actions = useWizardActions({ gateway, router, load, feedback, ai });
   const headingRef = useWizardHeadingFocus(load.viewStep, draft !== undefined);
 

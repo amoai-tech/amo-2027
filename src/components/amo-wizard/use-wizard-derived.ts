@@ -34,8 +34,8 @@ export interface WizardDerived {
 }
 
 export function useWizardDerived(
-  draft: WizardDraft | undefined,
   aiWorkspace: StrategyWorkspaceState,
+  draft?: WizardDraft,
 ): WizardDerived {
   const step3 = draft?.answers.step3;
 
