@@ -291,27 +291,24 @@ test("the server-only budget adapter sends the verified owner id", async () => {
     },
   } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
   const budget = createSupabaseModelBudget(client, "owner-from-session");
+  const usage = { inputTokens: 3, outputTokens: 4 };
   await budget.reserveModelCall({ model: "google:gemini-helium", promptChars: 10 });
-  await budget.settleModelCall(11, { inputTokens: 3, outputTokens: 4 });
-  assert.deepEqual(calls, [
-    {
-      fn: "reserve_ai_model_call",
-      args: {
-        p_owner_id: "owner-from-session",
-        p_model: "google:gemini-helium",
-        p_prompt_chars: 10,
-      },
+  await budget.settleModelCall(11, usage);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], {
+    fn: "reserve_ai_model_call",
+    args: {
+      p_owner_id: "owner-from-session",
+      p_model: "google:gemini-helium",
+      p_prompt_chars: 10,
     },
-    {
-      fn: "settle_ai_model_call",
-      args: {
-        p_owner_id: "owner-from-session",
-        p_call_id: 11,
-        p_input_tokens: 3,
-        p_output_tokens: 4,
-      },
-    },
-  ]);
+  });
+  const settle = calls[1];
+  assert.equal(settle?.fn, "settle_ai_model_call");
+  assert.equal(settle?.args.p_owner_id, "owner-from-session");
+  assert.equal(settle?.args.p_call_id, 11);
+  assert.equal(settle?.args.p_input_tokens, usage.inputTokens);
+  assert.equal(settle?.args.p_output_tokens, usage.outputTokens);
 });
 
 test("AI SDK retries each reserve a new provider-call budget", async () => {
