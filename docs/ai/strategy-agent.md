@@ -296,9 +296,10 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
   per-request runtime/agent context and server-owned `identifyUser` are wired.
   Paid inference is fail-closed in built environments unless explicitly approved;
   the Supabase request/limit, per-call budget and durable workspace migrations are
-  implemented and locally tested. The wizard still needs to read AI suggestions
-  from the workspace and map confirmed edits through the existing save/approval
-  RPCs. Still open: thread ownership checks, logging/observability and redaction,
+  implemented and locally tested. The wizard now reads AI suggestions from the
+  workspace, fills Business Context/Diagnostics through native frontend tools,
+  and synchronizes confirmed edits through the existing save/approval RPCs.
+  Still open: thread ownership checks, logging/observability and redaction,
   and the end-to-end 401/401→200/thread-isolation suite.
 - **AMO-72:** managed Intelligence stays local-development-only; thread
   list/resume/restart ownership, restart persistence and hosted browser verification
@@ -308,9 +309,10 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
   deploy environment, then verify streaming, tool continuation (multi-step tool calls)
   and structured-output behavior against the real endpoint. The offline tests prove the
   mock/contract path only; no paid inference or network model call was made.
-- **AMO-51 UI:** render the profile/diagnostics steps, recommendation cards and roadmap
-  review from the tool results/wizard state; approval must stay an explicit review action
-  outside the agent. The strategy tools return deterministic drafts ready for that UI.
+- **AMO-51 UI:** the profile/diagnostics steps, recommendation cards and roadmap
+  review are wired to the strategy workspace. The assistant can fill drafts,
+  suggest approved-catalog services and generate a strategy brief; approval stays
+  an explicit review action outside the agent.
 
 ### Environment
 

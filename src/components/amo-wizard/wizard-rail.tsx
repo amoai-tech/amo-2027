@@ -7,7 +7,7 @@
  */
 import type { WizardDraft } from "@/lib/contracts";
 import { canOpenStep } from "@/lib/amo-wizard/state";
-import { CheckIcon, FlagIcon, LockIcon } from "./amo-ui";
+import { CheckIcon, FlagIcon, LockIcon, SparkIcon } from "./amo-ui";
 import {
   VIEW_STEPS,
   isSavedStep,
@@ -93,10 +93,18 @@ export function WizardRail({
   draft,
   viewStep,
   onNavigate,
+  onOpenAssistant,
+  aiAvailable = false,
+  aiLoading = false,
+  aiError = null,
 }: {
   draft: WizardDraft;
   viewStep: ViewStep;
   onNavigate: (step: ViewStep) => void;
+  onOpenAssistant?: () => void;
+  aiAvailable?: boolean;
+  aiLoading?: boolean;
+  aiError?: string | null;
 }) {
   return (
     <aside className={ui.rail} aria-label="Plan progress">
@@ -118,6 +126,27 @@ export function WizardRail({
           ))}
         </ol>
       </nav>
+      <div className={ui.aiCard}>
+        <p className={ui.aiCardTitle}>AI strategy assistant</p>
+        <p className={ui.aiCardText}>
+          Ask it to fill this step, suggest approved services, or draft a strategy. You still
+          review, save and approve every step yourself.
+        </p>
+        {aiError ? (
+          <p className={ui.aiStatusError} role="status">
+            {aiError}
+          </p>
+        ) : !aiAvailable ? (
+          <p className={ui.aiStatus}>AI workspace suggestions are unavailable; manual entry still works.</p>
+        ) : aiLoading ? (
+          <p className={ui.aiStatus}>Refreshing AI suggestions…</p>
+        ) : null}
+        {onOpenAssistant ? (
+          <button type="button" className={ui.assistantButton} onClick={onOpenAssistant}>
+            <SparkIcon className={ui.assistantIcon} /> Ask the AI assistant
+          </button>
+        ) : null}
+      </div>
       <div className={ui.railCard}>
         <p className={ui.railCardTitle}>What happens at Launch?</p>
         <p className={ui.railCardText}>

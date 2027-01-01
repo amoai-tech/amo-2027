@@ -15,6 +15,7 @@
  * touching the state machine or the UI.
  */
 import type { EffortLevel, ImpactLevel, ReadinessLevel } from "@/lib/contracts";
+import { CATALOG as STRATEGY_CATALOG } from "@/mastra/strategy/catalog";
 
 export const SERVICE_IDS = {
   websiteAssistant: "ai-website-assistant",
@@ -199,6 +200,9 @@ export const SERVICE_CATALOG: ReadonlyArray<ServiceCatalogEntry> = [
 const CATALOG_BY_ID = new Map<string, ServiceCatalogEntry>(
   SERVICE_CATALOG.map((entry) => [entry.serviceId, entry]),
 );
+const STRATEGY_CATALOG_BY_ID = new Map(
+  STRATEGY_CATALOG.map((entry) => [entry.id, entry]),
+);
 
 export function getCatalogService(serviceId: string): ServiceCatalogEntry | undefined {
   return CATALOG_BY_ID.get(serviceId);
@@ -221,6 +225,10 @@ export function getServiceDisplay(serviceId: string): {
   name: string;
   summary: string;
 } {
+  const strategyEntry = STRATEGY_CATALOG_BY_ID.get(serviceId);
+  if (strategyEntry) {
+    return { serviceId, name: strategyEntry.name, summary: strategyEntry.summary };
+  }
   const entry = getCatalogService(serviceId);
   if (entry) return { serviceId: entry.serviceId, name: entry.name, summary: entry.summary };
   return { serviceId, name: humanizeServiceId(serviceId), summary: "" };

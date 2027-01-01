@@ -6,6 +6,7 @@
  * optional fields become explicit unknowns (handled by the form builder).
  */
 import { useRef, useState, type FormEvent } from "react";
+import { useAgentContext, useFrontendTool } from "@copilotkit/react-core/v2";
 import type { BusinessProfile } from "@/lib/contracts";
 import {
   DEMO_BUSINESS_CONTEXT,
@@ -14,6 +15,11 @@ import {
   type BusinessContextFormValues,
 } from "@/lib/amo-wizard/forms";
 import type { FormErrors } from "@/lib/amo-wizard/errors";
+import {
+  applyBusinessContextFormSuggestion,
+  businessContextSuggestionLabels,
+  fillBusinessContextFormParameters,
+} from "@/lib/amo-wizard/ai-tools";
 import { ErrorSummary, InfoNote, StepActions, TextAreaField, TextField } from "../form-controls";
 import { focusSummary } from "./step-utils";
 import ui from "../amo-ui.module.css";
@@ -191,7 +197,46 @@ export function BusinessContextStep({
     initial ? businessContextToForm(initial) : { ...DEMO_BUSINESS_CONTEXT },
   );
   const [errors, setErrors] = useState<FormErrors>({});
+  const [aiAssisted, setAiAssisted] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
+
+  useAgentContext({
+    description:
+      "Current Business Context form values for AMO wizard step 1. These are unsaved drafts until the user clicks Save & continue; treat them as unconfirmed.",
+    value: {
+      companyName: values.companyName,
+      industry: values.industry,
+      website: values.website,
+      description: values.description,
+      offerings: values.offerings,
+      segments: values.segments,
+      geography: values.geography,
+      objectives: values.objectives,
+      stepSaved: Boolean(initial),
+      aiAssisted,
+    },
+  });
+
+  useFrontendTool({
+    name: "fillBusinessContextForm",
+    description:
+      "Suggest values for the visible AMO Business Context form. Use only facts the user or their saved workspace supports. Omit fields you are not changing; list fields are arrays. The changes are drafts until the user reviews and saves the step.",
+    parameters: fillBusinessContextFormParameters,
+    handler: async (action) => {
+      const parsed = fillBusinessContextFormParameters.safeParse(action);
+      if (!parsed.success) {
+        return `Could not update the business context form: ${parsed.error.issues
+          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+          .join("; ")}`;
+      }
+      const labels = businessContextSuggestionLabels(parsed.data);
+      if (labels.length === 0) return "No business context fields were changed.";
+      setValues((current) => applyBusinessContextFormSuggestion(current, parsed.data));
+      setAiAssisted(true);
+      setErrors({});
+      return `Updated the Business Context form fields: ${labels.join(", ")}. These are unconfirmed suggestions; ask the user to review and click Save & continue.`;
+    },
+  });
 
   const update: BusinessUpdate = (key) => (value) => {
     setValues((previous) => ({ ...previous, [key]: value }));
@@ -213,10 +258,16 @@ export function BusinessContextStep({
   return (
     <form className={ui.form} onSubmit={handleSubmit} noValidate>
       <ErrorSummary errors={errors} summaryRef={summaryRef} />
+      {aiAssisted ? (
+        <InfoNote>
+          AI-assisted edit — these fields are still unconfirmed drafts. Review them and click
+          Save &amp; continue to confirm.
+        </InfoNote>
+      ) : null}
       <InfoNote>
-        Manual entry mode — website research is not connected in this demo, so every field you fill
-        is marked as confirmed. Leave an optional field blank to record it as an open question
-        instead of guessing.
+        Manual or AI-assisted entry — website research is not connected, so every field you fill
+        is marked confirmed when you save. Leave an optional field blank to record it as an open
+        question instead of guessing.
       </InfoNote>
       <AgencyBasicsSection {...fields} />
       <OfferingsSection {...fields} />

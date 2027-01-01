@@ -6,6 +6,7 @@
  * rejecting all services blocks the strategy.
  */
 import { useCallback, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useAgentContext } from "@copilotkit/react-core/v2";
 import type {
   RecommendationDecision,
   RecommendationDraft,
@@ -16,6 +17,7 @@ import {
   buildRecommendationSet,
   type RecommendationDecisions,
 } from "@/lib/amo-wizard/recommendations";
+import type { WizardProposalSource } from "@/lib/amo-wizard/ai-derived";
 import { ErrorSummary, InfoNote, StepActions } from "../form-controls";
 import { RecommendationCard } from "./recommendation-card";
 import { focusSummary, omitErrorKeys, pickError } from "./step-utils";
@@ -120,6 +122,7 @@ function useRecommendationChoices(initialDecisions: RecommendationDecisions): Re
 interface RecommendationsStepProps {
   proposals: ReadonlyArray<RecommendationDraft>;
   initialDecisions: RecommendationDecisions;
+  proposalSource: WizardProposalSource;
   busy: boolean;
   onBack?: () => void;
   onSubmit: (_set: RecommendationSet) => void;
@@ -128,11 +131,29 @@ interface RecommendationsStepProps {
 export function RecommendationsStep({
   proposals,
   initialDecisions,
+  proposalSource,
   busy,
   onBack,
   onSubmit,
 }: RecommendationsStepProps) {
   const { decisions, errors, setErrors, choose, summaryRef } = useRecommendationChoices(initialDecisions);
+
+  useAgentContext({
+    description:
+      "Current AMO wizard step 3 service proposals and the user's explicit accept/reject decisions. The user must decide every service; never choose on their behalf.",
+    value: {
+      proposalSource,
+      proposals: proposals.map((proposal) => ({
+        serviceId: proposal.serviceId,
+        rationale: proposal.rationale,
+        impact: proposal.impact,
+        effort: proposal.effort,
+        readiness: proposal.readiness,
+        assumptions: proposal.assumptions,
+      })),
+      decisions: Object.fromEntries(decisions),
+    },
+  });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -151,9 +172,11 @@ export function RecommendationsStep({
     <form className={ui.form} onSubmit={handleSubmit} noValidate>
       <ErrorSummary errors={errors} summaryRef={summaryRef} />
       <InfoNote>
-        These proposals come from the demo catalog and your saved diagnostics — they are not
-        verified findings and the rationale is demo content. Accept or reject every service
-        explicitly: nothing is created here, and rejected services are excluded from the plan.
+        {proposalSource === "ai"
+          ? "These proposals come from the AMO strategy assistant using the approved catalog and your saved answers. They are suggestions, not findings. Accept or reject every service explicitly: nothing is created here, and rejected services are excluded from the plan."
+          : proposalSource === "saved"
+            ? "These are the proposals you previously decided. Review or change each explicit decision: nothing is created here, and rejected services are excluded from the plan."
+            : "The assistant has not supplied fresh recommendations for these saved answers, so the deterministic catalog fallback is shown. You can ask the assistant to recommend services, or continue with this fallback. Accept or reject every service explicitly: nothing is created here."}
       </InfoNote>
       <DecisionSummaryBar accepted={counts.accepted} rejected={counts.rejected} undecided={counts.undecided} />
       <RecommendationList

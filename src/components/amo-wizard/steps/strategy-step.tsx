@@ -6,6 +6,7 @@
  * Saving freezes the exact snapshot; nothing is created here.
  */
 import type { StrategyBrief } from "@/lib/contracts";
+import type { WizardBriefSource } from "@/lib/amo-wizard/ai-derived";
 import { AlertIcon, ArrowLeftIcon, ArrowRightIcon } from "../amo-ui";
 import { InfoNote } from "../form-controls";
 import { StrategyPreview } from "./strategy-preview";
@@ -20,7 +21,8 @@ function StrategyNotReady({ onBack }: { onBack: () => void }) {
       </h2>
       <p className={ui.errorSummaryForm}>
         Save your recommendations first. The strategy is generated from your saved business
-        context, diagnostics and accepted services.
+        context, diagnostics and accepted services. If you are using AI recommendations, ask the
+        assistant to generate a strategy brief after saving your decisions.
       </p>
       <div className={ui.actionsRow}>
         <button type="button" className={ui.secondaryButton} onClick={onBack}>
@@ -73,6 +75,8 @@ function StrategyActions({
 
 export function StrategyStep({
   brief,
+  briefSource,
+  aiBriefStale = false,
   frozen,
   revision,
   busy,
@@ -81,6 +85,8 @@ export function StrategyStep({
   onSubmit,
 }: {
   brief?: StrategyBrief;
+  briefSource?: WizardBriefSource;
+  aiBriefStale?: boolean;
   frozen: boolean;
   revision: number;
   busy: boolean;
@@ -96,12 +102,24 @@ export function StrategyStep({
           Review frozen at revision {revision}. This is the exact snapshot that approval will copy
           into the project. Nothing has been created yet.
         </InfoNote>
+      ) : briefSource === "ai" ? (
+        <InfoNote>
+          AI-assisted draft from the AMO strategy assistant using the approved catalog. Ask the
+          assistant for changes if needed; saving freezes this exact brief. Nothing is created
+          until you approve at Launch.
+        </InfoNote>
       ) : (
         <InfoNote>
-          Preview generated from your saved answers. Saving freezes this exact brief for approval;
-          nothing is created until you approve at Launch.
+          Deterministic fallback preview generated from your saved answers. Saving freezes this
+          exact brief for approval; nothing is created until you approve at Launch.
         </InfoNote>
       )}
+      {!frozen && aiBriefStale ? (
+        <InfoNote>
+          A previous AI draft no longer matches the current selections or saved answers. Ask the
+          assistant to regenerate it, or continue with the deterministic fallback shown here.
+        </InfoNote>
+      ) : null}
       <StrategyPreview brief={brief} />
       <StrategyActions
         frozen={frozen}

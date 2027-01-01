@@ -67,6 +67,10 @@ export interface WizardWorkspaceProps {
   feedback: WizardFeedback;
   headingRef: RefObject<HTMLHeadingElement | null>;
   accountEmail?: string | null;
+  onOpenAssistant?: () => void;
+  aiAvailable?: boolean;
+  aiLoading?: boolean;
+  aiError?: string | null;
 }
 
 export function WizardWorkspace({
@@ -78,11 +82,23 @@ export function WizardWorkspace({
   feedback,
   headingRef,
   accountEmail,
+  onOpenAssistant,
+  aiAvailable = false,
+  aiLoading = false,
+  aiError = null,
 }: WizardWorkspaceProps) {
   return (
     <AmoShell active="wizard" accountEmail={accountEmail}>
       <div className={ui.wizardLayout}>
-        <WizardRail draft={draft} viewStep={viewStep} onNavigate={actions.goToStep} />
+        <WizardRail
+          draft={draft}
+          viewStep={viewStep}
+          onNavigate={actions.goToStep}
+          onOpenAssistant={onOpenAssistant}
+          aiAvailable={aiAvailable}
+          aiLoading={aiLoading}
+          aiError={aiError}
+        />
         <section className={ui.card} aria-labelledby="step-title">
           <WizardAlerts actionError={feedback.actionError} notice={feedback.notice} />
           <WizardStepHeading step={viewStep} headingRef={headingRef} />

@@ -59,6 +59,7 @@ function StepThree({ draft, derived, actions, busy }: DerivedStepProps) {
     <RecommendationsStep
       proposals={derived.proposals}
       initialDecisions={derived.initialDecisions}
+      proposalSource={derived.proposalSource}
       busy={busy === "saving"}
       onBack={() => {
         actions.goToStep(2);
@@ -77,6 +78,8 @@ function StepFour({ draft, derived, actions, busy }: DerivedStepProps) {
   return (
     <StrategyStep
       brief={brief}
+      briefSource={derived.briefSource}
+      aiBriefStale={derived.aiBriefStale}
       frozen={reviewed}
       revision={draft.reviewedRevision ?? draft.revision}
       busy={busy === "reviewing"}

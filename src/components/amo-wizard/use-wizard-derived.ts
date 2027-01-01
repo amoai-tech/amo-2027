@@ -6,54 +6,64 @@
  * here creates a project or writes a step.
  */
 import { useMemo } from "react";
-import type { RecommendationDraft, StrategyBrief, WizardDraft } from "@/lib/contracts";
+import type {
+  RecommendationDraft,
+  StrategyBrief,
+  StrategyWorkspaceState,
+  WizardDraft,
+} from "@/lib/contracts";
 import {
-  buildRecommendationProposals,
   decisionsFromRecommendationSet,
   type RecommendationDecisions,
 } from "@/lib/amo-wizard/recommendations";
-import { buildStrategyBrief } from "@/lib/amo-wizard/strategy";
+import {
+  deriveWizardBrief,
+  deriveWizardProposals,
+  type WizardBriefSource,
+  type WizardProposalSource,
+} from "@/lib/amo-wizard/ai-derived";
 
 export interface WizardDerived {
   proposals: RecommendationDraft[];
+  proposalSource: WizardProposalSource;
   initialDecisions: RecommendationDecisions;
   /** Absent when the saved answers cannot produce a brief yet. */
   generatedBrief?: StrategyBrief;
+  briefSource?: WizardBriefSource;
+  aiBriefStale: boolean;
 }
 
-interface GeneratedBrief {
-  brief?: StrategyBrief;
-}
-
-export function useWizardDerived(draft?: WizardDraft): WizardDerived {
-  const step1 = draft?.answers.step1;
-  const step2 = draft?.answers.step2;
+export function useWizardDerived(
+  aiWorkspace: StrategyWorkspaceState,
+  draft?: WizardDraft,
+): WizardDerived {
   const step3 = draft?.answers.step3;
 
-  const proposals = useMemo(
-    () => (step1 && step2 ? buildRecommendationProposals(step1, step2) : []),
-    [step1, step2],
+  const derivedProposals = useMemo(
+    () =>
+      draft
+        ? deriveWizardProposals(draft, aiWorkspace)
+        : { proposals: [], source: "deterministic" as const },
+    [draft, aiWorkspace],
   );
+  const proposals = derivedProposals.proposals;
 
   const initialDecisions = useMemo(
     () => decisionsFromRecommendationSet(step3, proposals),
     [step3, proposals],
   );
 
-  const generated = useMemo<GeneratedBrief>(() => {
-    if (!step1 || !step2 || !step3) return {};
-    try {
-      return {
-        brief: buildStrategyBrief({
-          profile: step1,
-          diagnostics: step2,
-          recommendations: step3.recommendations,
-        }),
-      };
-    } catch {
-      return {};
-    }
-  }, [step1, step2, step3]);
+  const derivedBrief = useMemo(
+    () => (draft ? deriveWizardBrief(draft, aiWorkspace) : { aiBriefStale: false }),
+    [draft, aiWorkspace],
+  );
 
-  return { proposals, initialDecisions, generatedBrief: generated.brief };
+  return {
+    proposals,
+    proposalSource: derivedProposals.source,
+    initialDecisions,
+    ...(derivedBrief.brief ? { generatedBrief: derivedBrief.brief } : {}),
+    ...(derivedBrief.source ? { briefSource: derivedBrief.source } : {}),
+    aiBriefStale: derivedBrief.aiBriefStale,
+  };
 }

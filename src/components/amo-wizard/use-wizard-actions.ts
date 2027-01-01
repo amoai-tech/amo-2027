@@ -14,6 +14,7 @@ import type { WizardGateway } from "@/lib/amo-wizard/gateway";
 import { canOpenStep, deriveViewStep, type StepAnswerInput } from "@/lib/amo-wizard/state";
 import type { WizardFeedback } from "./use-wizard-feedback";
 import type { WizardLoadApi } from "./use-wizard-load";
+import type { WizardAiApi } from "./use-wizard-ai";
 import { RELOAD_CODES, toSaveRequest, type ViewStep } from "./wizard-model";
 
 type Router = ReturnType<typeof useRouter>;
@@ -23,6 +24,7 @@ export interface ActionContext {
   gateway: WizardGateway;
   load: WizardLoadApi;
   feedback: WizardFeedback;
+  ai?: Pick<WizardAiApi, "sync">;
 }
 
 /** Show the error; for conflict/corruption codes reload the newest saved draft. */
@@ -51,6 +53,7 @@ export function useSubmitStep({
   gateway,
   load,
   feedback,
+  ai,
   handleActionError,
 }: ActionContext & { handleActionError: ActionErrorHandler }): (input: StepAnswerInput) => Promise<void> {
   const { load: state, setDraft, setViewStep } = load;
@@ -65,13 +68,14 @@ export function useSubmitStep({
         setDraft(next);
         setViewStep((input.step + 1) as ViewStep);
         setNotice(`Step ${input.step} saved to your account draft.`);
+        await ai?.sync(input);
       } catch (error) {
         await handleActionError(error);
       } finally {
         setBusy(null);
       }
     },
-    [gateway, state, busy, setDraft, setViewStep, setBusy, clearMessages, setNotice, handleActionError],
+    [gateway, state, busy, setDraft, setViewStep, setBusy, clearMessages, setNotice, ai, handleActionError],
   );
 }
 
@@ -79,6 +83,7 @@ export function useSubmitStrategy({
   gateway,
   load,
   feedback,
+  ai,
   handleActionError,
 }: ActionContext & { handleActionError: ActionErrorHandler }): (brief: StrategyBrief) => Promise<void> {
   const { load: state, setDraft, setViewStep } = load;
@@ -96,6 +101,7 @@ export function useSubmitStrategy({
           answers: brief,
         });
         setDraft(next);
+        await ai?.sync({ step: 4, answers: brief });
         next = await gateway.prepareReview({ sessionId: next.id, expectedRevision: next.revision });
         setDraft(next);
         setViewStep(5);
@@ -106,7 +112,7 @@ export function useSubmitStrategy({
         setBusy(null);
       }
     },
-    [gateway, state, busy, setDraft, setViewStep, setBusy, clearMessages, setNotice, handleActionError],
+    [gateway, state, busy, setDraft, setViewStep, setBusy, clearMessages, setNotice, ai, handleActionError],
   );
 }
 
@@ -244,10 +250,11 @@ export function useWizardActions({
   router,
   load,
   feedback,
+  ai,
 }: ActionContext & { router: Router }): WizardActions {
   const handleActionError = useActionErrorHandler({ gateway, load, feedback });
-  const submitStep = useSubmitStep({ gateway, load, feedback, handleActionError });
-  const submitStrategy = useSubmitStrategy({ gateway, load, feedback, handleActionError });
+  const submitStep = useSubmitStep({ gateway, load, feedback, ai, handleActionError });
+  const submitStrategy = useSubmitStrategy({ gateway, load, feedback, ai, handleActionError });
   const approve = useApprove({ gateway, router, load, feedback, handleActionError });
   const { resetDemo, startNewPlan } = useResetDraft({ gateway, load, feedback });
   const recoverFromLoadError = useRecoverFromLoadError({ gateway, load, feedback });
