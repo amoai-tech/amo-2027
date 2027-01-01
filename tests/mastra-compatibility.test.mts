@@ -167,6 +167,14 @@ test("Gemini Helium model id is accepted by the configured Google provider (offl
     provider: "google",
     model: "gemini-helium",
   });
+  assert.deepEqual(parseAgentModel("gemini-helium"), {
+    provider: "google",
+    model: "gemini-helium",
+  });
+  assert.deepEqual(parseAgentModel("gemini-4-neon"), {
+    provider: "google",
+    model: "gemini-4-neon",
+  });
 
   const previous = {
     model: process.env.COPILOTKIT_AGENT_MODEL,
@@ -174,7 +182,9 @@ test("Gemini Helium model id is accepted by the configured Google provider (offl
     googleGen: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
   };
   try {
-    process.env.COPILOTKIT_AGENT_MODEL = "google:gemini-helium";
+    // The deployed environment uses the bare Gemini id; construction must not
+    // require the `google:` prefix.
+    process.env.COPILOTKIT_AGENT_MODEL = "gemini-helium";
     process.env.GOOGLE_API_KEY = "offline-test-key-not-used";
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 

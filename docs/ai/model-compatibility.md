@@ -35,6 +35,10 @@ Verified offline (no paid inference, no production deployment):
   V2 model with `modelId: "gemini-helium"` and provider
   `google.generative-ai` without a network call. No dependency upgrade was
   required for construction.
+- Bare `gemini-*`/`gemma-*` ids are interpreted as Google too, so the deployed
+  `COPILOTKIT_AGENT_MODEL=gemini-helium` form is supported. This was added
+  after the Preview build rejected a bare Helium id before the durable
+  controls could be tested.
 - Live Gemini Helium calls, tool continuation, structured output and AG-UI
   streaming were **not** run in this offline check. They remain behind the
   bounded Preview inference approval gate.

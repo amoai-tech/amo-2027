@@ -25,7 +25,17 @@ const PROVIDER_ALIASES: Record<string, AgentModelProvider> = {
  * unchanged (so `openai:meta-llama/llama-3.3-70b` keeps its slash).
  */
 export function parseAgentModel(value: string): AgentModelSpec {
-  const match = /^([A-Za-z0-9-]+)[:/](.+)$/.exec(value.trim());
+  const trimmed = value.trim();
+  const match = /^([A-Za-z0-9-]+)[:/](.+)$/.exec(trimmed);
+
+  // Operators commonly configure a bare Gemini model id (for example
+  // `gemini-helium`, as opposed to Mastra's `google/gemini-helium` gateway
+  // spelling). Gemini/Gemma ids are unambiguous Google models, so accept the
+  // bare form without requiring the `google:` prefix.
+  if (!match && /^(?:gemini|gemma)-/i.test(trimmed)) {
+    return { provider: "google", model: trimmed };
+  }
+
   const provider = match && PROVIDER_ALIASES[match[1].toLowerCase()];
   if (!match || !provider) {
     throw new Error(
