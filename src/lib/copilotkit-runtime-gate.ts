@@ -20,6 +20,7 @@ import type { Database } from "@/lib/supabase/database.types";
  */
 
 const RUNTIME_DISCOVERY_PATH = "/api/copilotkit/info";
+const RUNTIME_BASE_PATH = "/api/copilotkit";
 
 export type RuntimeGateEnv = {
   NODE_ENV?: string;
@@ -91,6 +92,30 @@ export function isRuntimeDiscoveryRequest(request: Request): boolean {
   try {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
     return pathname === RUNTIME_DISCOVERY_PATH;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Only runtime routes that can invoke a paid model (or transcription service)
+ * consume a paid-inference request reservation. AG-UI `connect` (sent when a
+ * chat mounts), `stop`, discovery, thread/memory/inspector routes and other
+ * control traffic must never burn the customer's minute/daily quota.
+ *
+ * This is intentionally an allowlist: a future model-calling route must be
+ * added here or it will not be metered. The CopilotKit v2 endpoint parser
+ * currently exposes model execution through `agent/run`, `agent/suggest` and
+ * (when a transcription service is configured) `transcribe`.
+ */
+export function isRuntimeMeteredRequest(request: Request): boolean {
+  if (request.method.toUpperCase() !== "POST") return false;
+  try {
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
+    if (pathname === `${RUNTIME_BASE_PATH}/transcribe`) return true;
+    if (!pathname.startsWith(`${RUNTIME_BASE_PATH}/agent/`)) return false;
+    const rest = pathname.slice(`${RUNTIME_BASE_PATH}/agent/`.length).split("/");
+    return rest.length === 2 && (rest[1] === "run" || rest[1] === "suggest");
   } catch {
     return false;
   }

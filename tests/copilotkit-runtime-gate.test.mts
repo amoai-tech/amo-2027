@@ -4,6 +4,7 @@ import {
   isLocalRuntime,
   isPaidInferenceApproved,
   isRuntimeDiscoveryRequest,
+  isRuntimeMeteredRequest,
   paidInferenceGate,
   parseAiInferenceReservation,
   reserveAiInference,
@@ -163,6 +164,54 @@ test("only GET on the exact runtime info path is treated as discovery", () => {
   );
   assert.equal(
     isRuntimeDiscoveryRequest(request("GET", "/api/copilotkit/info/extra")),
+    false,
+  );
+});
+
+test("only model-calling runtime routes consume a paid request reservation", () => {
+  const request = (method: string, path: string) =>
+    new Request(`https://amo.example${path}`, { method });
+
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/agent/default/run")),
+    true,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/agent/default/suggest")),
+    true,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/transcribe")),
+    true,
+  );
+
+  // These routes are control/stream plumbing and must never burn quota.
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/agent/default/connect")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/agent/default/stop/thread-1")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("GET", "/api/copilotkit/info")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/info")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("GET", "/api/copilotkit/agent/default/run")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/threads")),
+    false,
+  );
+  assert.equal(
+    isRuntimeMeteredRequest(request("POST", "/api/copilotkit/agent/default/run/extra")),
     false,
   );
 });

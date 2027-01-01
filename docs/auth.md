@@ -124,16 +124,26 @@ AMO-30 replaces the temporary 503 guard with the verified Supabase session:
 - **Paid model inference is fail-closed in built environments.** After the
   session check, **authenticated agent discovery (`GET /api/copilotkit/info`)
   remains `200`** so the mounted CopilotKit provider does not fail with a 503
-  console error when a customer opens the wizard or dashboard. Actual agent
-  execution is fail-closed: Preview/Production return `503` unless
+  console error when a customer opens the wizard or dashboard. Only the
+  model-calling runtime routes (`agent/run`, `agent/suggest`, `transcribe`)
+  consume a paid request reservation; `agent/connect`, `agent/stop`, thread
+  and inspector traffic are never charged. Actual agent execution is
+  fail-closed: Preview/Production return `503` unless
   `AMO_ENABLE_PAID_INFERENCE` is exactly `"true"`, and when enabled they call
   the durable Supabase RPC `reserve_ai_inference()` before constructing a
   runtime. The RPC derives the owner from the verified JWT, serializes that
   user's reservations, and enforces server-owned minute/daily request and
   estimated-cost limits from `private.ai_inference_limits` (added by
-  `20261231000004_ai_inference_controls.sql`). A missing migration, RPC error
-  or malformed response returns `503`; minute/daily limits return `429` with
-  `Retry-After`. Development and test keep the local demo path open.
+  `20261231000004_ai_inference_controls.sql`). Every actual provider attempt
+  then reserves its own per-call budget through `reserve_ai_model_call()`
+  against the shared total envelope (migration `20261231000005`); the model
+  wrapper covers retries and multi-step tool loops. A missing migration, RPC
+  error or malformed response returns `503`; request limits return `429` with
+  `Retry-After`, and a denied per-call budget throws a safe model error before
+  any provider call. The metered runtime also receives the durable Supabase
+  strategy workspace store (migration `20261231000006`), so agent state is
+  owner-scoped and survives requests. Development and test keep the local demo
+  path open.
 
 The proxy still refreshes the session for API requests, but it does not
 redirect or return 401 there; the route handler owns the API response.

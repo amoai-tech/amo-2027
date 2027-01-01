@@ -6,14 +6,23 @@ import {
 } from "@copilotkit/runtime/v2";
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
+import {
+  createSupabaseModelBudget,
+  runWithModelBudget,
+} from "@/lib/ai-inference/model-budget";
 import { getVerifiedSession, type VerifiedSession } from "@/lib/auth/require-user";
 import {
   isRuntimeDiscoveryRequest,
+  isRuntimeMeteredRequest,
   paidInferenceGate,
   reserveAiInference,
 } from "@/lib/copilotkit-runtime-gate";
 import { createClient } from "@/lib/supabase/server";
-import { createStrategyRequestContext } from "@/mastra/strategy";
+import {
+  createStrategyRequestContext,
+  createSupabaseStrategyWorkspaceStore,
+  type StrategyWorkspaceStore,
+} from "@/mastra/strategy";
 
 // Each request carries Supabase session cookies and constructs its own runtime.
 // Node.js is required by Mastra and the local AG-UI bridge.
@@ -35,12 +44,18 @@ function unauthorized(): Response {
  * Mastra request context come only from the server-verified session, never
  * from the request body, AG-UI context, headers or a client thread id.
  */
-function createRuntimeForSession(session: VerifiedSession): CopilotRuntime {
+function createRuntimeForSession(
+  session: VerifiedSession,
+  workspaceStore?: StrategyWorkspaceStore,
+): CopilotRuntime {
   const user = {
     id: session.user.id,
     ...(session.user.email ? { email: session.user.email } : {}),
   };
-  const requestContext = createStrategyRequestContext({ user });
+  const requestContext = createStrategyRequestContext({
+    user,
+    ...(workspaceStore ? { store: workspaceStore } : {}),
+  });
   const agents = createLocalAgents({
     requestContext,
     resourceId: session.user.id,
@@ -76,24 +91,46 @@ async function handleRequest(request: Request): Promise<Response> {
   if (!session) return unauthorized();
 
   // Discovery (`GET /info`) is metadata-only and must keep working while paid
-  // inference is disabled. Every actual run/connection is gated before any
+  // inference is disabled. Only runtime routes that can invoke a paid model
+  // consume a request reservation; AG-UI connect/stop, thread routes and other
+  // control traffic are never charged. Metered execution is gated before any
   // runtime, agent or model object is constructed for this request.
-  if (!isRuntimeDiscoveryRequest(request)) {
+  if (isRuntimeMeteredRequest(request)) {
+    const supabase = await createClient();
     const gate = await paidInferenceGate({
-      reserve: async () => {
-        const supabase = await createClient();
-        return reserveAiInference(supabase);
-      },
+      reserve: () => reserveAiInference(supabase),
     });
     if (gate) return gate;
+    // Every provider attempt in this request (including retries and multi-step
+    // tool loops) reserves its own budget through this ambient budget.
+    const budget = createSupabaseModelBudget(supabase);
+    const workspaceStore = createSupabaseStrategyWorkspaceStore(
+      supabase,
+      session.user.id,
+    );
+    return runWithModelBudget(budget, () => {
+      return handleRuntimeRequest(session, request, workspaceStore);
+    });
   }
 
-  const runtimeForRequest = createRuntimeForSession(session);
+  return handleRuntimeRequest(session, request);
+}
+
+async function handleRuntimeRequest(
+  session: VerifiedSession,
+  request: Request,
+  workspaceStore?: StrategyWorkspaceStore,
+): Promise<Response> {
+  const runtimeForRequest = createRuntimeForSession(session, workspaceStore);
   const app = createCopilotEndpoint({
     runtime: runtimeForRequest,
     basePath: "/api/copilotkit",
   });
-  return handle(app)(request);
+  const response = await handle(app)(request);
+  if (isRuntimeDiscoveryRequest(request)) {
+    response.headers.set("cache-control", "no-store");
+  }
+  return response;
 }
 
 export const GET = handleRequest;

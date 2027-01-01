@@ -418,6 +418,7 @@ async function main(): Promise<void> {
       Number(EXPECT_AUTH_RUNTIME_STATUS),
       `authenticated runtime status ${response.status}`,
     );
+    assert.equal(response.headers.get("cache-control"), "no-store");
     const body = (await response.json()) as {
       agents?: Record<string, unknown>;
       error?: string;

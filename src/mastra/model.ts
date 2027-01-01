@@ -1,6 +1,7 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
+import { withModelCallBudget } from "@/lib/ai-inference/model-budget";
 
 /** The providers a `COPILOTKIT_AGENT_MODEL` value can name. */
 export type AgentModelProvider = "openai" | "anthropic" | "google";
@@ -85,18 +86,25 @@ export function createLanguageModel(defaultSpec: string) {
   const { provider, model } = parseAgentModel(
     process.env.COPILOTKIT_AGENT_MODEL?.trim() || defaultSpec,
   );
+  const label = `${provider}:${model}`;
   switch (provider) {
     case "anthropic":
-      return anthropic(model);
+      return withModelCallBudget(anthropic(model), label);
     case "google":
       // Accept GOOGLE_API_KEY (what the other starters use) as well as the
       // AI SDK's own GOOGLE_GENERATIVE_AI_API_KEY.
-      return createGoogleGenerativeAI({
-        apiKey:
-          process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-          process.env.GOOGLE_API_KEY,
-      })(model);
+      return withModelCallBudget(
+        createGoogleGenerativeAI({
+          apiKey:
+            process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+            process.env.GOOGLE_API_KEY,
+        })(model),
+        label,
+      );
     case "openai":
-      return usesChatCompletions() ? openai.chat(model) : openai(model);
+      return withModelCallBudget(
+        usesChatCompletions() ? openai.chat(model) : openai(model),
+        label,
+      );
   }
 }

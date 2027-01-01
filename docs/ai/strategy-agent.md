@@ -221,6 +221,13 @@ the writer-owned SECURITY DEFINER helper). A missing migration/RPC or malformed
 reservation fails closed with `503`; per-user minute/daily request and
 estimated-cost limits return `429` with `Retry-After`. The gate runs before any
 runtime, agent or model object is constructed for an execution request.
+Only `agent/run`, `agent/suggest` and `transcribe` are metered; discovery,
+connect, stop and other control traffic never burn quota. Every provider attempt
+then reserves its own call budget (`reserve_ai_model_call()`), covering retries
+and multi-step tool loops against the shared test envelope.
+The metered runtime also receives the durable Supabase workspace store
+(`strategy_workspaces`), so the Strategy Agent's profile, diagnostics,
+undecided proposals and draft brief survive requests while remaining owner-scoped.
 Development and test keep the local demo path open.
 
 ### Supplying user identity and thread ownership
@@ -288,12 +295,11 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
 - **AMO-30:** verified server identity and the real **401** gate are implemented;
   per-request runtime/agent context and server-owned `identifyUser` are wired.
   Paid inference is fail-closed in built environments unless explicitly approved;
-  the durable Supabase reservation/limit migration is implemented in this branch
-  but not applied to hosted until the bounded Preview test is approved. Still
-  open: thread ownership checks, a durable owner-scoped workspace store (the
-  route currently attaches no store, so strategy tools fail closed outside
-  development), logging/observability and redaction, and the end-to-end
-  401/401→200/thread-isolation suite.
+  the Supabase request/limit, per-call budget and durable workspace migrations are
+  implemented and locally tested. The wizard still needs to read AI suggestions
+  from the workspace and map confirmed edits through the existing save/approval
+  RPCs. Still open: thread ownership checks, logging/observability and redaction,
+  and the end-to-end 401/401→200/thread-isolation suite.
 - **AMO-72:** managed Intelligence stays local-development-only; thread
   list/resume/restart ownership, restart persistence and hosted browser verification
   remain open.

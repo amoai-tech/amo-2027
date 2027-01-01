@@ -128,10 +128,20 @@ begin
    where owner_id = v_owner
      and created_at >= now() - interval '1 minute';
   if v_minute_count >= v_limits.minute_limit then
+    -- The window slides: a slot opens when the oldest row in it ages out.
+    -- Report that remaining time instead of always making clients wait 60s.
+    select greatest(
+      1,
+      ceil(extract(epoch from (min(created_at) + interval '1 minute' - now())))::integer
+    )
+      into v_retry
+      from public.ai_inference_usage
+     where owner_id = v_owner
+       and created_at >= now() - interval '1 minute';
     return jsonb_build_object(
       'allowed', false,
       'reason', 'rate_limit',
-      'retry_after_seconds', 60
+      'retry_after_seconds', coalesce(v_retry, 60)
     );
   end if;
 

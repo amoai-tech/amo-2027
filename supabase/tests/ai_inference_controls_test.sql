@@ -1,7 +1,7 @@
 -- AMO-2027 — durable per-user AI inference rate limits and spending controls.
 -- Runs as postgres; every fixture/config change and reservation is rolled back.
 BEGIN;
-SELECT plan(29);
+SELECT plan(30);
 
 DELETE FROM public.ai_inference_usage
  WHERE owner_id IN ('a0000000-0000-4000-8000-000000000001',
@@ -120,6 +120,10 @@ SELECT is(
   (public.reserve_ai_inference() ->> 'reason'),
   'rate_limit',
   'a third reservation in the same minute is denied'
+);
+SELECT ok(
+  (public.reserve_ai_inference() ->> 'retry_after_seconds')::int BETWEEN 1 AND 60,
+  'a minute denial returns a bounded sliding retry window'
 );
 RESET ROLE;
 
