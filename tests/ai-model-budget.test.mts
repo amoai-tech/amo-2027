@@ -195,9 +195,18 @@ test("usage extraction handles AI SDK V2 and V3 shapes", () => {
   assert.deepEqual(
     extractModelUsage({
       inputTokens: { total: 40, noCache: 40 },
-      outputTokens: { total: 12 },
+      outputTokens: { total: 15, text: 12, reasoning: 3 },
     }),
-    { inputTokens: 40, outputTokens: 12 },
+    { inputTokens: 40, outputTokens: 15 },
+  );
+  assert.deepEqual(
+    extractModelUsage({
+      inputTokens: 10,
+      outputTokens: 2,
+      reasoningTokens: 3,
+      totalTokens: 15,
+    }),
+    { inputTokens: 10, outputTokens: 5 },
   );
   assert.equal(extractModelUsage({ inputTokens: 0, outputTokens: 0 }), null);
   assert.equal(extractModelUsage({}), null);

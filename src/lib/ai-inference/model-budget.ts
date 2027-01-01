@@ -182,13 +182,21 @@ export function extractModelUsage(usage: unknown): ModelUsage | null {
   const record = usage as Record<string, unknown>;
   const inputTokens =
     tokenNumber(record.inputTokens) ?? tokenNumber(record.promptTokens);
-  const outputTokens =
-    tokenNumber(record.outputTokens) ?? tokenNumber(record.completionTokens);
+  const rawOutput = record.outputTokens ?? record.completionTokens;
+  const outputTokens = tokenNumber(rawOutput);
   if (inputTokens === null || outputTokens === null) return null;
   // A zero/zero result usually means the provider did not report usage; leave
   // the reservation in force instead of prematurely releasing it.
   if (inputTokens === 0 && outputTokens === 0) return null;
-  return { inputTokens, outputTokens };
+  // AI SDK V2 (the Google provider used here) reports reasoning/thinking tokens
+  // separately from outputTokens, while its totalTokens includes them. They are
+  // billed at the output rate. V3 nested output objects carry `reasoning` inside
+  // `total`, so do not add it twice.
+  const reasoningTokens =
+    typeof rawOutput === "object" && rawOutput !== null
+      ? 0
+      : (tokenNumber(record.reasoningTokens) ?? 0);
+  return { inputTokens, outputTokens: outputTokens + reasoningTokens };
 }
 
 function countPromptChars(options: unknown): number {
