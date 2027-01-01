@@ -10,14 +10,14 @@ SELECT plan(50);
 -- ---------------------------------------------------------------------------
 SELECT is(
   (SELECT array_agg(tablename::text ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'),
-  ARRAY['project_tasks', 'projects', 'roadmap_phases', 'wizard_answers', 'wizard_sessions']::text[],
-  'public contains exactly the five AMO-39 application tables'
+  ARRAY['ai_inference_usage', 'ai_model_call_usage', 'project_tasks', 'projects', 'roadmap_phases', 'strategy_workspaces', 'wizard_answers', 'wizard_sessions']::text[],
+  'public contains the five AMO-39 application tables plus the AI request/call ledgers and strategy workspace draft'
 );
 
 SELECT is(
   (SELECT array_agg(DISTINCT tableowner::text) FROM pg_tables WHERE schemaname = 'public'),
   ARRAY['postgres']::text[],
-  'all five tables are owned by the migration runner (postgres)'
+  'all eight tables are owned by the migration runner (postgres)'
 );
 
 SELECT is(
@@ -31,8 +31,8 @@ SELECT is(
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r'
       AND c.relrowsecurity AND c.relforcerowsecurity),
-  5,
-  'RLS is enabled and forced on all five tables'
+  8,
+  'RLS is enabled and forced on all five AMO-39 tables, the AI ledgers and the strategy workspace draft'
 );
 
 -- ---------------------------------------------------------------------------
@@ -87,11 +87,10 @@ SELECT is(
 -- ---------------------------------------------------------------------------
 SELECT is(
   (SELECT count(*)::int
-     FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
-     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND con.contype = 'p' AND pg_get_constraintdef(con.oid) = 'PRIMARY KEY (id)'),
-  5,
-  'every table has a single-column UUID primary key on id'
+     FROM pg_constraint con JOIN pg_namespace n ON n.oid = con.connamespace
+    WHERE n.nspname = 'public' AND con.contype = 'p' AND array_length(con.conkey, 1) = 1),
+  8,
+  'every public table has a single-column primary key'
 );
 
 SELECT is(
@@ -108,8 +107,8 @@ SELECT is(
   (SELECT count(*)::int
      FROM pg_constraint con JOIN pg_namespace n ON n.oid = con.connamespace
     WHERE n.nspname = 'public' AND con.contype = 'f'),
-  9,
-  'nine foreign keys: five owner_id -> auth.users plus four composite ownership FKs'
+  12,
+  'twelve foreign keys: eight owner_id -> auth.users (five AMO-39 tables plus the ledgers/workspace) plus four composite ownership FKs'
 );
 
 SELECT is(
@@ -117,8 +116,8 @@ SELECT is(
      FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
      JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND con.contype = 'f' AND con.confrelid = 'auth.users'::regclass),
-  5,
-  'every application table references auth.users(id) via owner_id'
+  8,
+  'every owner-scoped public table references auth.users(id) via owner_id'
 );
 
 SELECT is(
@@ -143,8 +142,8 @@ SELECT is(
   (SELECT count(*)::int
      FROM pg_constraint con JOIN pg_namespace n ON n.oid = con.connamespace
     WHERE n.nspname = 'public' AND con.contype = 'c'),
-  28,
-  'CHECK constraints cover status enums, state pairing, positions, text bounds and JSON shape/revision/size'
+  37,
+  'CHECK constraints cover status enums, state pairing, positions, text bounds, JSON shape/revision/size and AI budget/workspace invariants'
 );
 
 SELECT ok(
@@ -167,8 +166,8 @@ SELECT ok(
 SELECT is(
   (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'i'),
-  19,
-  'public has exactly the planned index set (5 PK + 7 unique + 7 query indexes)'
+  27,
+  'public has exactly the planned index set (8 PK + 7 unique + 12 query indexes)'
 );
 
 SELECT ok(
@@ -227,9 +226,10 @@ SELECT is(
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'private'),
   ARRAY['approve_wizard', 'approved_project_json', 'build_review_snapshot', 'current_owner_id',
-        'guard_wizard_session_immutable', 'prepare_review', 'require_owner_id', 'save_wizard_step',
-        'set_task_completed_at', 'set_updated_at', 'start_wizard', 'wizard_draft_json']::text[],
-  'private holds the AMO-39 trigger/guard functions + claim reader and the AMO-40/41 RPC helpers only'
+        'get_strategy_workspace', 'guard_wizard_session_immutable', 'prepare_review', 'require_owner_id',
+        'reserve_ai_inference', 'reserve_ai_model_call', 'save_strategy_workspace', 'save_wizard_step',
+        'set_task_completed_at', 'set_updated_at', 'settle_ai_model_call', 'start_wizard', 'wizard_draft_json']::text[],
+  'private holds the AMO-39 trigger/guard functions + claim reader, the AMO-40/41 RPC helpers, the AI budget helpers and the strategy workspace helpers'
 );
 
 SELECT is(
@@ -237,8 +237,8 @@ SELECT is(
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      JOIN pg_roles r ON r.oid = p.proowner
     WHERE n.nspname = 'private' AND p.prosecdef AND r.rolname = 'amo_app_writer'),
-  ARRAY['approve_wizard', 'prepare_review', 'save_wizard_step', 'start_wizard']::text[],
-  'AMO-40/41 adds exactly four SECURITY DEFINER helpers, all owned by amo_app_writer'
+  ARRAY['approve_wizard', 'get_strategy_workspace', 'prepare_review', 'reserve_ai_inference', 'reserve_ai_model_call', 'save_strategy_workspace', 'save_wizard_step', 'settle_ai_model_call', 'start_wizard']::text[],
+  'AMO-40/41 and AMO-2027 SECURITY DEFINER helpers are all owned by amo_app_writer'
 );
 
 SELECT ok(
@@ -400,8 +400,8 @@ SELECT ok(
 -- ---------------------------------------------------------------------------
 SELECT is(
   (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public'),
-  20,
-  '20 policies exist: one authenticated SELECT plus writer SELECT/INSERT/UPDATE per table'
+  28,
+  '28 policies exist: AMO-39 authenticated SELECT policies plus writer policies for the tables, ledgers and workspace draft'
 );
 
 SELECT is(
@@ -437,8 +437,8 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public'
     AND 'amo_app_writer' = ANY(roles)),
-  15,
-  'amo_app_writer has SELECT, INSERT and UPDATE policies on each table'
+  23,
+  'amo_app_writer has SELECT/INSERT/UPDATE policies on every AMO-39 table, both ledgers and the workspace draft'
 );
 
 SELECT is(

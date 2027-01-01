@@ -5,7 +5,35 @@ export type Database = {
   
   "public": {
           Tables: {
-            "project_tasks": {
+            "ai_inference_usage": {
+                  Row: {
+                    "created_at": string,"estimated_cost_microusd": number,"id": number,"owner_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"estimated_cost_microusd"?: number,"id"?: never,"owner_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"estimated_cost_microusd"?: number,"id"?: never,"owner_id"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"ai_model_call_usage": {
+                  Row: {
+                    "actual_cost_microusd": number | null,"created_at": string,"id": number,"input_tokens": number | null,"model": string,"output_tokens": number | null,"owner_id": string,"prompt_chars": number,"reserved_cost_microusd": number,"settled_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actual_cost_microusd"?: number | null,"created_at"?: string,"id"?: never,"input_tokens"?: number | null,"model": string,"output_tokens"?: number | null,"owner_id": string,"prompt_chars": number,"reserved_cost_microusd": number,"settled_at"?: string | null
+                  }
+                  Update: {
+                    "actual_cost_microusd"?: number | null,"created_at"?: string,"id"?: never,"input_tokens"?: number | null,"model"?: string,"output_tokens"?: number | null,"owner_id"?: string,"prompt_chars"?: number,"reserved_cost_microusd"?: number,"settled_at"?: string | null
+                  }
+                  Relationships: [
+
+                  ]
+                },"project_tasks": {
                   Row: {
                     "completed_at": string | null,"created_at": string,"due_date": string | null,"id": string,"owner_id": string,"phase_id": string,"position": number,"status": string,"title": string,"updated_at": string
                   }
@@ -65,6 +93,20 @@ isOneToOne: false
       referencedColumns: ["id","owner_id"]
     }
                   ]
+                },"strategy_workspaces": {
+                  Row: {
+                    "owner_id": string,"revision": number,"state": NonNullable<Json>,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "owner_id": string,"revision"?: number,"state": NonNullable<Json>,"updated_at"?: string
+                  }
+                  Update: {
+                    "owner_id"?: string,"revision"?: number,"state"?: NonNullable<Json>,"updated_at"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"wizard_answers": {
                   Row: {
                     "answers": NonNullable<Json>,"created_at": string,"id": string,"owner_id": string,"session_id": string,"step": number,"suggestions": Json | null,"updated_at": string
@@ -108,11 +150,26 @@ isOneToOne: false
             "approve_wizard":
 { Args: { "p_expected_reviewed_revision"?: number,"p_expected_revision": number,"p_session_id": string }; Returns: Json
                            },
+"get_strategy_workspace":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "prepare_review":
 { Args: { "p_expected_revision": number,"p_session_id": string }; Returns: Json
                            },
+"reserve_ai_inference":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"reserve_ai_model_call":
+{ Args: { "p_model": string,"p_owner_id": string,"p_prompt_chars": number }; Returns: Json
+                           },
+"save_strategy_workspace":
+{ Args: { "p_expected_revision": number,"p_state": Json }; Returns: Json
+                           },
 "save_wizard_step":
 { Args: { "p_answers": Json,"p_expected_revision": number,"p_session_id": string,"p_step": number,"p_suggestions"?: Json }; Returns: Json
+                           },
+"settle_ai_model_call":
+{ Args: { "p_call_id": number,"p_input_tokens": number,"p_output_tokens": number,"p_owner_id": string }; Returns: Json
                            },
 "start_wizard":
 { Args: { "p_session_id"?: string }; Returns: Json

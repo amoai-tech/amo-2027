@@ -1,10 +1,12 @@
 /**
  * Supabase Auth configuration shared by browser and server clients.
  *
- * Only the public project URL and publishable key are read here. Secret /
- * service-role keys must never be referenced by application code: they are
- * reserved for local-only verification scripts and server-side administration
- * outside this module.
+ * Only the public project URL and publishable key are read here. The only
+ * application-code exception is the server-only AI budget admin module
+ * (`src/lib/ai-inference/budget-admin.ts`), which reads the service-role key
+ * solely for the two server-only budget RPCs. `tests/auth-boundaries.test.mts`
+ * enforces that it is the sole reference and that only the CopilotKit route
+ * imports it. All other app code uses the publishable key only.
  */
 
 export type SupabaseEnv = {

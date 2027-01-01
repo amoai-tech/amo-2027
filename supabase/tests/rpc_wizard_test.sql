@@ -241,8 +241,8 @@ SELECT is(
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      JOIN pg_roles r ON r.oid = p.proowner
     WHERE n.nspname = 'private' AND p.prosecdef AND r.rolname = 'amo_app_writer'),
-  ARRAY['approve_wizard', 'prepare_review', 'save_wizard_step', 'start_wizard']::text[],
-  'the four AMO-40/41 RPC helpers are the only SECURITY DEFINER functions and are owned by amo_app_writer'
+  ARRAY['approve_wizard', 'get_strategy_workspace', 'prepare_review', 'reserve_ai_inference', 'reserve_ai_model_call', 'save_strategy_workspace', 'save_wizard_step', 'settle_ai_model_call', 'start_wizard']::text[],
+  'the SECURITY DEFINER RPC helpers (wizard, AI budgets and strategy workspace) are owned by amo_app_writer'
 );
 
 SELECT is(

@@ -33,6 +33,7 @@ export {
   strategyRequestUserSchema,
   strategyWorkspaceStateSchema,
 } from "./state";
+export { createSupabaseStrategyWorkspaceStore } from "./supabase-workspace-store";
 export type {
   StrategyContextResult,
   StrategyRequestUser,

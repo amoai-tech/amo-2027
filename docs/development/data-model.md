@@ -186,7 +186,7 @@ owns no tables. RLS is **enabled and forced** on all five tables.
 | --- | --- | --- | --- | --- | --- |
 | `anon` | — | — | — | — | No grants, no policies; PostgREST returns 401/403 |
 | `authenticated` | all 5 | — | — (no column UPDATE either) | — | Owner-scoped RLS SELECT only |
-| `service_role` | — | — | — | — | No table grants; never used in user paths |
+| `service_role` | — | — | — | — | No table grants; only the two server-only AI budget RPC wrappers |
 | `PUBLIC` | — | — | — | — | No table or column ACL entries |
 | `amo_app_writer` | all 5 | all 5 | column-level only (below) | — | NOLOGIN/NOREPLICATION/NOBYPASSRLS; RPC helpers only |
 
@@ -405,7 +405,7 @@ new table/column/policy/trigger or table privilege was added.
 | `private.start_wizard(uuid)`, `private.save_wizard_step(uuid, integer, integer, jsonb, jsonb)`, `private.prepare_review(uuid, integer)`, `private.approve_wizard(uuid, integer, integer)` | `amo_app_writer` | **DEFINER** | same as wrappers | owner (writer) + `authenticated` (so the invoker wrapper can call it) |
 | `private.require_owner_id()`, `private.build_review_snapshot(integer, timestamptz, jsonb, jsonb, jsonb, jsonb)`, `private.wizard_draft_json(public.wizard_sessions)`, `private.approved_project_json(uuid)` | `amo_app_writer` | INVOKER | internal | owner (writer) only |
 
-- `anon`, `service_role` and `PUBLIC` have **no** EXECUTE on any wrapper or
+- `anon` and `PUBLIC` have **no** EXECUTE on any wrapper or
   helper. `authenticated` has USAGE on `private` (from AMO-37) plus EXECUTE on
   the four private RPC helpers only — `private` is not in `api.schemas`, and
   every helper re-derives the owner and re-checks ownership/state, so calling a
@@ -413,6 +413,11 @@ new table/column/policy/trigger or table privilege was added.
   `authenticated`, `anon` and `service_role` cannot execute the internal
   helpers. All eight functions pin `search_path = ''` and use fully qualified
   names.
+- The AMO-2027 paid-inference budget is the one exception: its two public
+  wrappers are writer-owned `SECURITY DEFINER` and executable only by
+  `service_role`. `service_role` still has no `private` schema access; the
+  wrappers receive the verified session owner id explicitly and the private
+  helpers bind it to transaction-local claims before owner-scoped RLS.
 - Wrappers are thin `SELECT private.<fn>(...)` forwarders. They add no logic
   and accept no owner input. Owner is always
   `private.current_owner_id()` (never `auth.uid()`, never a client field);
