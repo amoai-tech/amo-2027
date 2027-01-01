@@ -19,14 +19,16 @@ function read(relativePath: string): string {
 
 const appFiles = listFiles(src).filter((file) => /\.(?:ts|tsx|mts)$/.test(file));
 
-test("application source never references a Supabase secret or service-role key", () => {
+test("application source never references a Supabase secret or service-role key outside the server-only AI budget admin", () => {
   const forbidden = [
     /SUPABASE_SECRET_KEY/,
     /SUPABASE_SERVICE_ROLE/,
     /SERVICE_ROLE_KEY/,
     /sb_secret_/,
   ];
+  const allowedServerOnlyAdmin = "src/lib/ai-inference/budget-admin.ts";
   for (const file of appFiles) {
+    if (path.relative(root, file) === allowedServerOnlyAdmin) continue;
     const content = readFileSync(file, "utf8");
     for (const pattern of forbidden) {
       assert.doesNotMatch(
@@ -36,6 +38,32 @@ test("application source never references a Supabase secret or service-role key"
       );
     }
   }
+});
+
+test("the service-role budget admin client is only imported by the server-only CopilotKit route", () => {
+  const allowedImporter = "src/app/api/copilotkit/[[...slug]]/route.ts";
+  const importPatterns = [
+    /from\s+["']@\/lib\/ai-inference\/budget-admin["']/,
+    /from\s+["'][^"']*\/lib\/ai-inference\/budget-admin["']/,
+    /import\s*\(\s*["']@\/lib\/ai-inference\/budget-admin["']\s*\)/,
+  ];
+  for (const file of appFiles) {
+    const relative = path.relative(root, file);
+    if (relative === "src/lib/ai-inference/budget-admin.ts") continue;
+    const content = readFileSync(file, "utf8");
+    if (!importPatterns.some((pattern) => pattern.test(content))) continue;
+    assert.equal(
+      relative,
+      allowedImporter,
+      `${relative} must not import the service-role AI budget client`,
+    );
+    assert.doesNotMatch(content, /^\s*["']use client["']/m);
+  }
+  assert.match(
+    read(allowedImporter),
+    /@\/lib\/ai-inference\/budget-admin/,
+    "the server-only CopilotKit route must be the budget admin importer",
+  );
 });
 
 test("MVP auth has no OAuth, social, guest or anonymous sign-in", () => {

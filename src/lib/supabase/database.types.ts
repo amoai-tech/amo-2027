@@ -160,7 +160,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "reserve_ai_model_call":
-{ Args: { "p_model": string,"p_prompt_chars": number }; Returns: Json
+{ Args: { "p_model": string,"p_owner_id": string,"p_prompt_chars": number }; Returns: Json
                            },
 "save_strategy_workspace":
 { Args: { "p_expected_revision": number,"p_state": Json }; Returns: Json
@@ -169,7 +169,7 @@ isOneToOne: false
 { Args: { "p_answers": Json,"p_expected_revision": number,"p_session_id": string,"p_step": number,"p_suggestions"?: Json }; Returns: Json
                            },
 "settle_ai_model_call":
-{ Args: { "p_call_id": number,"p_input_tokens": number,"p_output_tokens": number }; Returns: Json
+{ Args: { "p_call_id": number,"p_input_tokens": number,"p_output_tokens": number,"p_owner_id": string }; Returns: Json
                            },
 "start_wizard":
 { Args: { "p_session_id"?: string }; Returns: Json

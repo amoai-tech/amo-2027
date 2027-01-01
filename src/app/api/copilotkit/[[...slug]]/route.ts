@@ -9,9 +9,13 @@ import { handle } from "hono/vercel";
 import {
   createSupabaseModelBudget,
   runWithModelBudget,
+  type ModelBudget,
 } from "@/lib/ai-inference/model-budget";
+import { createSupabaseAiBudgetAdminClient } from "@/lib/ai-inference/budget-admin";
 import { getVerifiedSession, type VerifiedSession } from "@/lib/auth/require-user";
 import {
+  aiInferenceControlsUnavailableResponse,
+  isLocalRuntime,
   isRuntimeDiscoveryRequest,
   isRuntimeMeteredRequest,
   paidInferenceGate,
@@ -101,13 +105,27 @@ async function handleRequest(request: Request): Promise<Response> {
       reserve: () => reserveAiInference(supabase),
     });
     if (gate) return gate;
-    // Every provider attempt in this request (including retries and multi-step
-    // tool loops) reserves its own budget through this ambient budget.
-    const budget = createSupabaseModelBudget(supabase);
     const workspaceStore = createSupabaseStrategyWorkspaceStore(
       supabase,
       session.user.id,
     );
+    // Development/test may run the local demo without paid controls. Every
+    // built environment must use the server-only admin client; the verified
+    // session owner id is passed explicitly to the writer-owned RPC.
+    if (isLocalRuntime()) {
+      return handleRuntimeRequest(session, request, workspaceStore);
+    }
+    let budget: ModelBudget;
+    try {
+      budget = createSupabaseModelBudget(
+        createSupabaseAiBudgetAdminClient(),
+        session.user.id,
+      );
+    } catch {
+      return aiInferenceControlsUnavailableResponse();
+    }
+    // Every provider attempt in this request (including retries and multi-step
+    // tool loops) reserves its own budget through this ambient budget.
     return runWithModelBudget(budget, () => {
       return handleRuntimeRequest(session, request, workspaceStore);
     });

@@ -23,7 +23,8 @@ test('CopilotKit discovery/control is exempt; metered execution fails closed bef
   assert.match(route, /reserve: \(\) =>/);
   assert.match(route, /reserveAiInference\(supabase\)/);
   assert.match(route, /if \(gate\) return gate/);
-  assert.match(route, /createSupabaseModelBudget\(supabase\)/);
+  assert.match(route, /createSupabaseModelBudget\([\s\S]*session\.user\.id/);
+  assert.match(route, /createSupabaseAiBudgetAdminClient\(\)/);
   assert.match(route, /runWithModelBudget\(budget,/);
   assert.match(route, /createSupabaseStrategyWorkspaceStore\([\s\S]*session\.user\.id/);
   assert.ok(

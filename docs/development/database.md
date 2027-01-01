@@ -453,8 +453,8 @@ semantics, error codes and the `WizardGateway` handoff: [`data-model.md`](./data
 
 | Command | Result |
 | --- | --- |
-| `supabase db reset` (twice) | exit 0 both times; applied `20261222000001` → `20261223000002` → `20261223000003` → `20261231000004` → `20261231000005` → `20261231000006`, seeded A/B; replay re-applies the ownership transfer idempotently |
-| `supabase test db` | **PASS** — 12 files, **552 assertions** (baseline + AMO-39 + AMO-40/41 + AI controls/budget/workspace) |
+| `supabase db reset` (twice) | exit 0 both times; applied `20261222000001` → `20261223000002` → `20261223000003` → `20261231000004` → `20261231000005` → `20261231000006` → `20261231000007`, seeded A/B; replay re-applies the ownership transfer idempotently |
+| `supabase test db` | **PASS** — 12 files, **567 assertions** (baseline + AMO-39 + AMO-40/41 + AI controls/budget/workspace + hardened AI budget) |
 | `node scripts/test-approval-concurrency.mjs` | **PASS** — 18 checks: two simultaneous approvals → identical project/one row set; retry; stale retry AMO03; approved-row guard; injected task-insert failure → zero partial rows; retry after rollback; B denied AMO02 |
 | `npm run db:types` | exit 0; `Functions` exposes `approve_wizard`, `prepare_review`, `save_wizard_step`, `start_wizard` with `p_*` args + `Json` returns; no private function exposed |
 | `npm test` / `npx tsc --noEmit` / `npm run build` | **PASS** (existing offline suite + typecheck + production build; see report) |
@@ -468,6 +468,14 @@ EXECUTE; `private` schema ACL back to baseline (writer USAGE, no CREATE);
 `pg_auth_members (postgres, amo_app_writer)` only the pre-existing ADMIN row
 (`set_option = false`); no new table/policy/trigger (20 policies, 7 triggers;
 writer still has no DELETE). Confirmed with `psql` after reset.
+
+The two AMO-2027 per-model-call budget wrappers are a deliberate exception to
+the "public wrappers are invoker, no service_role EXECUTE" pattern: they are
+writer-owned `SECURITY DEFINER` and executable only by `service_role`, so the
+server-side route can reserve/settle calls without exposing the private schema.
+The owner id is passed from the verified session; the helpers bind
+transaction-local claims before owner-scoped RLS. See
+`docs/ai/inference-controls.md`.
 
 ## 9. Troubleshooting / known quirks
 

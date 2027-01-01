@@ -205,8 +205,17 @@ test("usage extraction handles AI SDK V2 and V3 shapes", () => {
       outputTokens: 2,
       reasoningTokens: 3,
       totalTokens: 15,
-    }),
+    }, "google"),
     { inputTokens: 10, outputTokens: 5 },
+  );
+  assert.deepEqual(
+    extractModelUsage({
+      inputTokens: 10,
+      outputTokens: 2,
+      reasoningTokens: 3,
+      totalTokens: 15,
+    }, "openai"),
+    { inputTokens: 10, outputTokens: 2 },
   );
   assert.equal(extractModelUsage({ inputTokens: 0, outputTokens: 0 }), null);
   assert.equal(extractModelUsage({}), null);
@@ -225,7 +234,7 @@ test("Supabase budget adapter parses allowed, denied and unavailable RPC results
       error: null,
     }),
   } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
-  assert.deepEqual(await createSupabaseModelBudget(allowed).reserveModelCall({
+  assert.deepEqual(await createSupabaseModelBudget(allowed, "owner-1").reserveModelCall({
     model: "google:gemini-helium",
     promptChars: 10,
   }), {
@@ -239,18 +248,70 @@ test("Supabase budget adapter parses allowed, denied and unavailable RPC results
   const denied = {
     rpc: async () => ({ data: { allowed: false, reason: "global_budget_exhausted" }, error: null }),
   } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
-  assert.deepEqual(await createSupabaseModelBudget(denied).reserveModelCall({
+  assert.deepEqual(await createSupabaseModelBudget(denied, "owner-1").reserveModelCall({
     model: "google:gemini-helium",
     promptChars: 10,
   }), { allowed: false, reason: "global_budget_exhausted" });
 
+  const unpriced = {
+    rpc: async () => ({ data: { allowed: false, reason: "model_not_priced" }, error: null }),
+  } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
+  assert.deepEqual(await createSupabaseModelBudget(unpriced, "owner-1").reserveModelCall({
+    model: "openai:gpt-6-luna",
+    promptChars: 10,
+  }), { allowed: false, reason: "model_not_priced" });
+
   const missing = {
     rpc: async () => ({ data: null, error: { message: "rpc missing" } }),
   } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
-  assert.deepEqual(await createSupabaseModelBudget(missing).reserveModelCall({
+  assert.deepEqual(await createSupabaseModelBudget(missing, "owner-1").reserveModelCall({
     model: "google:gemini-helium",
     promptChars: 10,
   }), { allowed: false, reason: "unavailable" });
+});
+
+test("the server-only budget adapter sends the verified owner id", async () => {
+  const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const client = {
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      calls.push({ fn, args });
+      if (fn === "reserve_ai_model_call") {
+        return {
+          data: {
+            allowed: true,
+            call_id: 11,
+            max_prompt_chars: 100000,
+            max_output_limit: 2048,
+            reserved_cost_microusd: 150000,
+          },
+          error: null,
+        };
+      }
+      return { data: { ok: true }, error: null };
+    },
+  } as unknown as Parameters<typeof createSupabaseModelBudget>[0];
+  const budget = createSupabaseModelBudget(client, "owner-from-session");
+  await budget.reserveModelCall({ model: "google:gemini-helium", promptChars: 10 });
+  await budget.settleModelCall(11, { inputTokens: 3, outputTokens: 4 });
+  assert.deepEqual(calls, [
+    {
+      fn: "reserve_ai_model_call",
+      args: {
+        p_owner_id: "owner-from-session",
+        p_model: "google:gemini-helium",
+        p_prompt_chars: 10,
+      },
+    },
+    {
+      fn: "settle_ai_model_call",
+      args: {
+        p_owner_id: "owner-from-session",
+        p_call_id: 11,
+        p_input_tokens: 3,
+        p_output_tokens: 4,
+      },
+    },
+  ]);
 });
 
 test("AI SDK retries each reserve a new provider-call budget", async () => {

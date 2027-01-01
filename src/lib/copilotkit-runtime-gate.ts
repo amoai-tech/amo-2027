@@ -173,7 +173,7 @@ function disabledResponse(): Response {
   );
 }
 
-function controlsUnavailableResponse(): Response {
+export function aiInferenceControlsUnavailableResponse(): Response {
   return Response.json(
     { error: "AI inference controls are unavailable" },
     { status: 503, headers: { "cache-control": "no-store" } },
@@ -218,13 +218,13 @@ export async function paidInferenceGate(
   const env = options.env ?? process.env;
   if (isLocalRuntime(env)) return undefined;
   if (!isPaidInferenceApproved(env)) return disabledResponse();
-  if (!options.reserve) return controlsUnavailableResponse();
+  if (!options.reserve) return aiInferenceControlsUnavailableResponse();
 
   let reservation: AiInferenceReservation;
   try {
     reservation = await options.reserve();
   } catch {
-    return controlsUnavailableResponse();
+    return aiInferenceControlsUnavailableResponse();
   }
 
   if (reservation.allowed) return undefined;
@@ -239,6 +239,6 @@ export async function paidInferenceGate(
       );
     case "not_configured":
     case "unavailable":
-      return controlsUnavailableResponse();
+      return aiInferenceControlsUnavailableResponse();
   }
 }

@@ -17,6 +17,10 @@ import type { Database } from "@/lib/supabase/database.types";
  * time, so all Mastra agents (including the default and strategy agents) are
  * covered without passing a client through every tool or model factory.
  *
+ * The budget RPCs are server-only. The route uses the dedicated service-role
+ * admin client and passes the owner id from the verified session explicitly;
+ * the database helper binds transaction-local claims before applying RLS.
+ *
  * A missing budget in a built runtime fails closed. Development/test may call
  * models without a budget for offline work and Mastra Studio.
  */
@@ -28,6 +32,7 @@ export type ModelBudgetDenyReason =
   | "not_configured"
   | "budget_disabled"
   | "prompt_too_large"
+  | "model_not_priced"
   | "global_budget_exhausted"
   | "global_call_limit"
   | "per_user_budget_exhausted"
@@ -71,6 +76,7 @@ const deniedReservationSchema = z
       "not_configured",
       "budget_disabled",
       "prompt_too_large",
+      "model_not_priced",
       "global_budget_exhausted",
       "global_call_limit",
       "per_user_budget_exhausted",
@@ -94,11 +100,15 @@ function parseReservation(value: unknown): ModelBudgetReservation {
   return { allowed: false, reason: "unavailable" };
 }
 
-export function createSupabaseModelBudget(client: SupabaseClient<Database>): ModelBudget {
+export function createSupabaseModelBudget(
+  client: SupabaseClient<Database>,
+  ownerId: string,
+): ModelBudget {
   return {
     async reserveModelCall(input) {
       try {
         const { data, error } = await client.rpc("reserve_ai_model_call", {
+          p_owner_id: ownerId,
           p_model: input.model,
           p_prompt_chars: input.promptChars,
         });
@@ -111,6 +121,7 @@ export function createSupabaseModelBudget(client: SupabaseClient<Database>): Mod
     async settleModelCall(callId, usage) {
       try {
         await client.rpc("settle_ai_model_call", {
+          p_owner_id: ownerId,
           p_call_id: callId,
           p_input_tokens: Math.max(0, Math.trunc(usage.inputTokens)),
           p_output_tokens: Math.max(0, Math.trunc(usage.outputTokens)),
@@ -138,6 +149,8 @@ const budgetErrorMessages: Record<ModelBudgetDenyReason, string> = {
   not_configured: "AI inference budget controls are unavailable.",
   budget_disabled: "AI inference budget controls are disabled.",
   prompt_too_large: "This request is too large for the approved AI testing budget.",
+  model_not_priced:
+    "This model is not configured for the approved AI testing budget.",
   global_budget_exhausted: "The approved AI testing budget is exhausted.",
   global_call_limit: "The approved AI testing model-call limit has been reached.",
   per_user_budget_exhausted: "The daily AI inference budget for this account is exhausted.",
@@ -177,7 +190,10 @@ function tokenNumber(value: unknown): number | null {
   return null;
 }
 
-export function extractModelUsage(usage: unknown): ModelUsage | null {
+export function extractModelUsage(
+  usage: unknown,
+  provider?: string,
+): ModelUsage | null {
   if (typeof usage !== "object" || usage === null) return null;
   const record = usage as Record<string, unknown>;
   const inputTokens =
@@ -188,14 +204,16 @@ export function extractModelUsage(usage: unknown): ModelUsage | null {
   // A zero/zero result usually means the provider did not report usage; leave
   // the reservation in force instead of prematurely releasing it.
   if (inputTokens === 0 && outputTokens === 0) return null;
-  // AI SDK V2 (the Google provider used here) reports reasoning/thinking tokens
-  // separately from outputTokens, while its totalTokens includes them. They are
-  // billed at the output rate. V3 nested output objects carry `reasoning` inside
-  // `total`, so do not add it twice.
+  // AI SDK V2 Google reports reasoning/thinking tokens separately from
+  // outputTokens, while totalTokens includes them; they are billed at the
+  // output rate. V2 OpenAI already includes reasoning in outputTokens, so do
+  // not add it again. V3 nested output objects carry `reasoning` inside
+  // `total`, so do not add it there either.
   const reasoningTokens =
-    typeof rawOutput === "object" && rawOutput !== null
-      ? 0
-      : (tokenNumber(record.reasoningTokens) ?? 0);
+    provider?.toLowerCase() === "google" &&
+    typeof rawOutput !== "object"
+      ? (tokenNumber(record.reasoningTokens) ?? 0)
+      : 0;
   return { inputTokens, outputTokens: outputTokens + reasoningTokens };
 }
 
@@ -264,9 +282,10 @@ async function settleIfUsage(
   budget: ModelBudget | undefined,
   callId: number | undefined,
   usage: unknown,
+  provider?: string,
 ): Promise<void> {
   if (!budget || callId === undefined) return;
-  const tokens = extractModelUsage(usage);
+  const tokens = extractModelUsage(usage, provider);
   if (!tokens) return;
   try {
     await budget.settleModelCall(callId, tokens);
@@ -284,6 +303,9 @@ export function withModelCallBudget<T extends BudgetedModelLike>(
   base: T,
   modelLabel: string,
 ): T {
+  const provider = modelLabel.includes(":")
+    ? modelLabel.slice(0, modelLabel.indexOf(":")).toLowerCase()
+    : undefined;
   return new Proxy(base, {
     get(target, property, receiver) {
       if (property === "doGenerate") {
@@ -291,7 +313,12 @@ export function withModelCallBudget<T extends BudgetedModelLike>(
           const prepared = await prepareCall(options, modelLabel);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const result = await target.doGenerate(prepared.options as any);
-          await settleIfUsage(prepared.budget, prepared.callId, result?.usage);
+          await settleIfUsage(
+            prepared.budget,
+            prepared.callId,
+            result?.usage,
+            provider,
+          );
           return result;
         };
       }
@@ -315,6 +342,7 @@ export function withModelCallBudget<T extends BudgetedModelLike>(
                     prepared.budget,
                     prepared.callId,
                     (chunk as { usage?: unknown }).usage,
+                    provider,
                   );
                 }
                 controller.enqueue(chunk);

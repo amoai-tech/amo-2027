@@ -18,9 +18,13 @@ Social/OAuth, guest access, MFA and account provisioning/invites are deferred.
 0 critical), no delta regressions.
 
 `npm run verify:auth:local` additionally reads the **local** secret key from
-the environment for synthetic-user cleanup and (optionally) `generateLink`. No
-application code under `src/` references a secret/service-role key; a unit
-test (`tests/auth-boundaries.test.mts`) fails if one is added.
+the environment for synthetic-user cleanup and (optionally) `generateLink`. The
+only exception in application code is the server-only AI budget admin module
+`src/lib/ai-inference/budget-admin.ts`, which reads
+`SUPABASE_SERVICE_ROLE_KEY` solely for the two server-only budget RPCs. A unit
+test (`tests/auth-boundaries.test.mts`) fails if any other `src/` file
+references a secret/service-role key or if the budget admin module is imported
+anywhere except the CopilotKit route handler.
 
 ## 2. Files
 
@@ -156,6 +160,7 @@ redirect or return 401 there; the route handler owns the API response.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Local publishable key from `supabase status`; hosted publishable key. Never a secret/service key |
 | `NEXT_PUBLIC_SITE_URL` | server (email links) | Canonical app origin (`http://localhost:3000` local). Must be allowlisted in Supabase Auth URL Configuration |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | local verification script only | Server-only; never `NEXT_PUBLIC_*`, never imported by `src/`. Local secrets from `supabase status`; used for synthetic-user lookup/cleanup + `generateLink` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Preview/Production server-only AI budget admin | Read only by `src/lib/ai-inference/budget-admin.ts`, imported only by the CopilotKit route. Executes only the two server-only budget RPCs; never user-scoped data access. Never expose as `NEXT_PUBLIC_*` |
 | `AUTH_VERIFY_APP_URL` | local verification script | Running app origin (default `http://localhost:3000`) |
 | `AUTH_VERIFY_EXPECT_API_STATUS` | local verification script | Expected anonymous `/api/copilotkit` status; default `401`. Set empty to skip the check |
 | `AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS` | local verification script | Expected authenticated `/api/copilotkit/info` discovery status; default `200`. Set empty to skip |
@@ -267,8 +272,10 @@ Before enabling auth on a hosted environment:
 1. Create an isolated Supabase project/branch (**not** the legacy
    `ebciz…` / `icpzz…` projects) and set Vercel env vars for **Preview** only
    after approval: `NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`. Never put
-   the secret key in Vercel app env unless a server-only admin job needs it.
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`. The only
+   app-code secret-key use is the narrow server-only AI budget admin path
+   described above; never expose a secret key to the browser or use it for
+   user-scoped data access.
 2. In Supabase Auth → URL Configuration set the exact site URL and redirect
    allowlist: `<origin>/auth/confirm`, `<origin>/auth/reset-password`
    (preview origins wildcarded only for the isolated preview if needed).

@@ -1,7 +1,8 @@
 # AI inference controls (AMO-2027)
 
-Status: **implemented and locally verified; awaiting the hosted migration and
-Preview-only rollout.** Paid model execution stays disabled in Production.
+Status: **implemented and locally verified; migrations 0004–0007 have been
+applied to the hosted Preview database and paid execution is Preview-only.**
+Production remains disabled.
 
 ## Discovery, control traffic and metered execution
 
@@ -49,26 +50,39 @@ tracked separately per model call.
 
 ## Durable per-model-call budget
 
-Migration: `supabase/migrations/20261231000005_ai_model_call_budget.sql`.
+Migration: `supabase/migrations/20261231000005_ai_model_call_budget.sql` plus
+the security hardening in
+`supabase/migrations/20261231000007_harden_ai_budget_rpcs.sql`.
 
 | Object | Purpose |
 | --- | --- |
 | `public.ai_model_call_usage` | One row per provider attempt: model, prompt size, pre-authorized maximum, actual tokens/cost, settlement time. RLS forced; no direct client grants; writer SELECT/INSERT/UPDATE policies are owner-scoped. |
-| `private.ai_inference_limits` extensions | `global_cost_limit_microusd`, `reserved_cost_microusd_per_model_call`, `max_model_calls`, `max_prompt_chars`, `max_output_limit`, Gemini Helium rates, global used/call counters, `budget_enabled`. |
-| `private.reserve_ai_model_call(model, prompt_chars)` | Global-locked atomic reservation against the shared total budget and per-user daily budget. |
-| `private.settle_ai_model_call(call_id, input_tokens, output_tokens)` | Records actual provider usage and adjusts the global counter from reservation to actual cost. |
+| `private.ai_inference_limits` extensions | `global_cost_limit_microusd`, `max_model_calls`, `max_prompt_chars`, `max_output_limit`, `model_rates`, global used/call counters, `budget_enabled`. |
+| `private.ai_inference_limits.model_rates` | Per-model map of input/output rates and per-call reservation. Only `google:gemini-helium` is seeded. A model not present in the map is rejected with `model_not_priced`. |
+| `private.reserve_ai_model_call(owner_id, model, prompt_chars)` | Global-locked atomic reservation against the shared total budget and per-user daily budget. |
+| `private.settle_ai_model_call(owner_id, call_id, input_tokens, output_tokens)` | Records actual provider usage and adjusts the global counter from reservation to actual cost using the per-model rates. |
+| `public.reserve_ai_model_call(owner_id, model, prompt_chars)` and `public.settle_ai_model_call(owner_id, call_id, input_tokens, output_tokens)` | Writer-owned `SECURITY DEFINER` wrappers. EXECUTE is granted **only to `service_role`**; `authenticated`, `anon` and `PUBLIC` have none. |
 
 Seeded Preview/test values:
 
 | Limit | Default |
 | --- | --- |
 | Total global provider budget | $5.00 (`5,000,000` micro-USD) |
-| Reserved maximum per provider attempt | $0.15 (`150,000` micro-USD) |
+| Reserved maximum per configured provider attempt | $0.15 (`150,000` micro-USD) for Gemini Helium |
 | Total provider call cap | 100 attempts |
 | Prompt + tools character cap | 100,000 |
 | Provider output token cap | 2,048 |
 | Input price (Gemini Helium standard) | $1.50 per 1M tokens (`1,500,000` micro-USD) |
 | Output price (Gemini Helium standard) | $7.50 per 1M tokens (`7,500,000` micro-USD) |
+
+The server route calls these RPCs through a dedicated server-only Supabase
+admin client (`src/lib/ai-inference/budget-admin.ts`). The service-role key is
+the only secret-key reference in `src/`; a boundary test enforces that it is
+used only for the budget RPCs and imported only by the CopilotKit route. The
+owner id is always `session.user.id`, never a request body, header or client
+thread id. The database helper binds transaction-local JWT claims to that
+verified owner so the existing owner-scoped RLS still applies while the helper
+runs as `amo_app_writer`. `service_role` has no access to the `private` schema.
 
 The per-call reservation is deliberately larger than the capped worst case. At
 2 characters/token, 100,000 prompt characters cost at most about $0.075 and
@@ -81,6 +95,13 @@ Retries and multi-step tool loops each go through the wrapper and reserve again.
 On a normal finish, the reservation is replaced by the provider-reported cost;
 if the stream is cancelled or never finishes, the full reservation remains in
 force and cannot be reused.
+
+Reasoning/thinking token accounting is provider-specific. Google's AI SDK V2
+provider reports reasoning tokens separately from `outputTokens` and
+`totalTokens` includes them, so the wrapper adds them to the settled output
+tokens. OpenAI V2 already includes reasoning in `outputTokens`, so it does not
+add them again. V3 nested output totals already include reasoning. The database
+then prices the settled tokens with the model's configured input/output rates.
 
 Gemini Helium pricing source: [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 ($1.50 input / $7.50 output per 1M tokens).
@@ -137,9 +158,10 @@ authorised.
 - `supabase/tests/ai_inference_controls_test.sql` (30 assertions) covers request
   ownership, RLS/grants, identity, minute/daily/spend denials, per-user isolation,
   sliding Retry-After and missing configuration.
-- `supabase/tests/ai_model_call_budget_test.sql` (41 assertions) covers per-call
-  ownership, grants, defaults, global/per-user/call caps, prompt cap, settlement,
-  overage and cross-owner isolation.
+- `supabase/tests/ai_model_call_budget_test.sql` (56 assertions) covers per-call
+  ownership, service-role-only grants, legacy-signature removal, per-model
+  pricing, unpriced-model denial, defaults, global/per-user/call caps, prompt
+  cap, settlement, overage and cross-owner isolation.
 - `supabase/tests/strategy_workspaces_test.sql` (36 assertions) covers durable
   workspace ownership, compare-and-set revisioning, persistence and isolation.
 - `tests/ai-model-budget.test.mts`, `tests/copilotkit-runtime-gate.test.mts`,
