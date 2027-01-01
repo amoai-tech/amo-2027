@@ -20,14 +20,15 @@ import { useRouter } from "next/navigation";
 import type { WizardDraft } from "@/lib/contracts";
 import { getWizardGateway, type WizardGateway } from "@/lib/amo-wizard/gateway";
 import { useWizardActions } from "./use-wizard-actions";
+import { useWizardAiWorkspace } from "./use-wizard-ai";
 import { useWizardDerived } from "./use-wizard-derived";
 import { useWizardFeedback, type WizardFeedback } from "./use-wizard-feedback";
 import { useWizardHeadingFocus } from "./use-wizard-heading-focus";
 import { useWizardLoad } from "./use-wizard-load";
 import type { WizardActions } from "./use-wizard-actions";
 import { WizardApproved } from "./wizard-approved";
+import { WizardCopilotSurface } from "./wizard-copilot";
 import { WizardLoadError, WizardLoading } from "./wizard-state-screens";
-import { WizardWorkspace } from "./wizard-workspace";
 
 interface WizardAppProps {
   /** Verified signed-in user id; scopes the mock draft/project storage. */
@@ -98,8 +99,9 @@ function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardApp
   const load = useWizardLoad(gateway);
   const feedback = useWizardFeedback();
   const draft = load.load.status === "ready" ? load.load.draft : undefined;
-  const derived = useWizardDerived(draft);
-  const actions = useWizardActions({ gateway, router, load, feedback });
+  const ai = useWizardAiWorkspace(gateway);
+  const derived = useWizardDerived(draft, ai.workspace);
+  const actions = useWizardActions({ gateway, router, load, feedback, ai });
   const headingRef = useWizardHeadingFocus(load.viewStep, draft !== undefined);
 
   if (load.load.status === "loading") return <WizardLoading accountEmail={accountEmail} />;
@@ -134,7 +136,7 @@ function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardApp
   }
 
   return (
-    <WizardWorkspace
+    <WizardCopilotSurface
       draft={readyDraft}
       viewStep={load.viewStep}
       formGeneration={load.formGeneration}
@@ -143,6 +145,7 @@ function WizardAccount({ userId, gateway: gatewayProp, accountEmail }: WizardApp
       feedback={feedback}
       headingRef={headingRef}
       accountEmail={accountEmail}
+      ai={ai}
     />
   );
 }

@@ -20,13 +20,15 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import type { RequestContext } from "@mastra/core/request-context";
+import {
+  STRATEGY_AGENT_ID,
+  STRATEGY_AGENT_NAME,
+} from "@/lib/ai/strategy-agent";
 import { createLanguageModel } from "@/mastra/model";
 import { CATALOG, STRATEGY_USER_KEY, strategyRequestUserSchema } from "@/mastra/strategy";
 import { strategyTools } from "@/mastra/tools/strategy-tools";
 
-/** The only agent id/name the Strategy Agent is exposed under. */
-export const STRATEGY_AGENT_ID = "amo-strategy-agent" as const;
-export const STRATEGY_AGENT_NAME = "AMO AI Strategy Agent" as const;
+export { STRATEGY_AGENT_ID, STRATEGY_AGENT_NAME };
 
 const CATALOG_GUIDE = CATALOG.map(
   (service) => `- ${service.name} (service id '${service.id}'): ${service.summary}`,

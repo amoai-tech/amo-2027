@@ -36,6 +36,7 @@ import {
   type ApproveWizardInput,
   type PrepareReviewInput,
   type SaveWizardStepInput,
+  type StrategyWorkspaceState,
   type WizardDraft,
 } from "@/lib/contracts";
 import { createSupabaseWizardGateway } from "./supabase-gateway";
@@ -47,6 +48,7 @@ import {
   prepareReview,
   saveStep,
   type SaveStepOptions,
+  type StepAnswerInput,
   type StepSuggestion,
 } from "./state";
 import {
@@ -72,6 +74,10 @@ export interface WizardGateway {
   approve(input: ApproveWizardInput): Promise<ApprovedProjectSnapshot>;
   /** Abandon the current draft and start a fresh one (does not touch the project). */
   resetDraft(): Promise<WizardDraft>;
+  /** Read the signed-in user's durable AI strategy workspace (when available). */
+  loadAiWorkspace?(): Promise<StrategyWorkspaceState | null>;
+  /** Sync one confirmed wizard step into that workspace with revision checks. */
+  syncAiWorkspaceStep?(input: StepAnswerInput): Promise<StrategyWorkspaceState | null>;
 }
 
 export interface MockWizardGatewayOptions {
@@ -381,7 +387,7 @@ const defaultGateways = new Map<string, WizardGateway>();
 export function getWizardGateway(userId: string): WizardGateway {
   const existing = defaultGateways.get(userId);
   if (existing) return existing;
-  const created = createSupabaseWizardGateway();
+  const created = createSupabaseWizardGateway(undefined, userId);
   defaultGateways.set(userId, created);
   return created;
 }

@@ -30,15 +30,17 @@ import {
 } from "@mastra/core/request-context";
 import { z } from "zod";
 import {
-  businessProfileSchema,
-  diagnosticsSchema,
-  isoDateTimeSchema,
-  recommendationDraftListSchema,
-  revisionSchema,
-  serviceIdSchema,
-  strategyBriefSchema,
+  emptyStrategyWorkspaceState,
+  strategyWorkspaceStateSchema,
+  type StrategyWorkspaceState,
 } from "@/lib/contracts";
 import { StrategyWorkspaceConflictError, toolError, type StrategyToolError } from "./errors";
+
+export {
+  emptyStrategyWorkspaceState,
+  strategyWorkspaceStateSchema,
+  type StrategyWorkspaceState,
+};
 
 /** RequestContext key holding the server-verified user. */
 export const STRATEGY_USER_KEY = "user" as const;
@@ -55,39 +57,6 @@ export const strategyRequestUserSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
 });
 export type StrategyRequestUser = z.infer<typeof strategyRequestUserSchema>;
-
-/**
- * Per-user strategy draft. No ownership, decision or approval fields exist:
- * contracts reject forged owner ids, and approval lives in the wizard.
- */
-export const strategyWorkspaceStateSchema = z
-  .object({
-    /** Monotonic optimistic-concurrency revision; incremented on every write. */
-    revision: revisionSchema,
-    profile: businessProfileSchema.nullable(),
-    diagnostics: diagnosticsSchema.nullable(),
-    /** Undecided proposals only (never `Recommendation` with a decision). */
-    recommendations: recommendationDraftListSchema,
-    /** Services the customer explicitly chose for the draft brief. */
-    selectedServiceIds: z.array(serviceIdSchema),
-    /** Draft strategy brief (a proposal, not an approved plan). */
-    strategyBrief: strategyBriefSchema.nullable(),
-    updatedAt: isoDateTimeSchema.nullable(),
-  })
-  .strict();
-export type StrategyWorkspaceState = z.infer<typeof strategyWorkspaceStateSchema>;
-
-export function emptyStrategyWorkspaceState(): StrategyWorkspaceState {
-  return {
-    revision: 0,
-    profile: null,
-    diagnostics: null,
-    recommendations: [],
-    selectedServiceIds: [],
-    strategyBrief: null,
-    updatedAt: null,
-  };
-}
 
 function cloneState(state: StrategyWorkspaceState): StrategyWorkspaceState {
   return structuredClone(state);

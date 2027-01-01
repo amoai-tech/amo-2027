@@ -16,6 +16,8 @@
  * - `roadmap.ts` — ordered phases, tasks, milestones and success criteria.
  * - `wizard.ts` — draft (`revision`, `answers`, separate `suggestions`,
  *   `reviewedRevision`, `reviewSnapshot`), review snapshot and RPC inputs.
+ * - `strategy-workspace.ts` — durable AI strategy draft state (profile,
+ *   diagnostics, undecided proposals, selected ids and draft brief).
  * - `project.ts` — approved project snapshot and dashboard progress.
  *
  * Contract rules:
@@ -71,6 +73,7 @@ import { roadmapSchema } from "./roadmap";
 import { strategyBriefSchema, recommendationSchema, recommendationSetSchema } from "./strategy";
 import { reviewSnapshotSchema, wizardDraftSchema } from "./wizard";
 import { approvedProjectSnapshotSchema } from "./project";
+import { strategyWorkspaceStateSchema } from "./strategy-workspace";
 
 // Explicit re-exports (instead of `export *`) keep Node's ESM named-export
 // analysis working under `tsx --test` on Node 22 (observed: `export *` chains
@@ -216,6 +219,12 @@ export {
 } from "./project";
 export type { ProjectStatus, ProjectProgress, ApprovedProjectSnapshot, ProjectPhase } from "./project";
 
+export {
+  strategyWorkspaceStateSchema,
+  emptyStrategyWorkspaceState,
+} from "./strategy-workspace";
+export type { StrategyWorkspaceState } from "./strategy-workspace";
+
 /**
  * Convenience registry of the top-level persisted contracts, for integration
  * tests, fixture validation and the agent structured-output boundary.
@@ -230,6 +239,7 @@ export const contractRegistry = {
   wizardDraft: wizardDraftSchema,
   reviewSnapshot: reviewSnapshotSchema,
   approvedProject: approvedProjectSnapshotSchema,
+  strategyWorkspace: strategyWorkspaceStateSchema,
 } as const;
 
 export type ContractName = keyof typeof contractRegistry;

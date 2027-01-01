@@ -2,13 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/lib/supabase/database.types";
 import {
-  StrategyWorkspaceConflictError,
-} from "./errors";
-import {
   strategyWorkspaceStateSchema,
   type StrategyWorkspaceState,
-  type StrategyWorkspaceStore,
-} from "./state";
+} from "@/lib/contracts";
+import { StrategyWorkspaceConflictError } from "./errors";
+import type { StrategyWorkspaceStore } from "./state";
 
 /**
  * Supabase-backed StrategyWorkspaceStore.
@@ -114,4 +112,3 @@ export function createSupabaseStrategyWorkspaceStore(
     },
   };
 }
-

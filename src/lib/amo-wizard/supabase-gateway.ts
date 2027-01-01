@@ -3,10 +3,13 @@ import {
   approveWizardInputSchema,
   prepareReviewInputSchema,
   saveWizardStepInputSchema,
+  type StrategyWorkspaceState,
   wizardDraftSchema,
 } from "@/lib/contracts";
 import { createClient } from "@/lib/supabase/client";
+import { createSupabaseStrategyWorkspaceStore } from "@/mastra/strategy/supabase-workspace-store";
 import { AmoWizardError, type AmoWizardErrorCode } from "./errors";
+import { syncAiWorkspaceStep } from "./ai-workspace-sync";
 import type { WizardGateway } from "./gateway";
 
 const codes: Record<string, AmoWizardErrorCode> = {
@@ -30,8 +33,14 @@ function checked<T>(result: { data: unknown; error: { code: string } | null },
   return parsed.data;
 }
 
-export function createSupabaseWizardGateway(client = createClient()): WizardGateway {
-  return {
+export function createSupabaseWizardGateway(
+  client = createClient(),
+  ownerId?: string,
+): WizardGateway {
+  const aiStore = ownerId
+    ? createSupabaseStrategyWorkspaceStore(client, ownerId)
+    : null;
+  const gateway: WizardGateway = {
     async loadDraft() {
       const result = await client.from("wizard_sessions")
         .select("id, schema_version, current_step, status, revision, reviewed_revision, review_snapshot, approved_at, created_at, updated_at, wizard_answers(step, answers, suggestions)")
@@ -77,6 +86,16 @@ export function createSupabaseWizardGateway(client = createClient()): WizardGate
     async resetDraft() {
       // No abandon RPC exists yet. Never delete or overwrite an existing plan.
       return checked(await client.rpc("start_wizard", {}), wizardDraftSchema);
+    },
+  };
+  if (!ownerId || !aiStore) return gateway;
+  return {
+    ...gateway,
+    async loadAiWorkspace(): Promise<StrategyWorkspaceState | null> {
+      return (await aiStore.get(ownerId)) ?? null;
+    },
+    async syncAiWorkspaceStep(input) {
+      return syncAiWorkspaceStep(aiStore, ownerId, input);
     },
   };
 }

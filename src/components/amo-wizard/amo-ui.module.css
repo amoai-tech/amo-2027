@@ -545,6 +545,75 @@
   color: #38564a;
 }
 
+.aiCard {
+  margin-top: 6px;
+  padding: 13px 14px;
+  border: 1px solid #d9d4f7;
+  border-radius: 14px;
+  background: #f7f5ff;
+}
+
+.aiCardTitle {
+  margin: 0 0 4px;
+  font-size: 0.79rem;
+  font-weight: 720;
+  color: #4b3fa3;
+}
+
+.aiCardText {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #4b4567;
+}
+
+.aiStatus {
+  margin: 8px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #5c5680;
+}
+
+.aiStatusError {
+  margin: 8px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #8a2d2d;
+}
+
+.assistantButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid #bfb6f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #3f3694;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.assistantButton:hover {
+  background: #efebff;
+}
+
+.assistantButton:focus-visible {
+  outline: 2px solid #6b5ce0;
+  outline-offset: 2px;
+}
+
+.assistantIcon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
 @media (max-width: 920px) {
   .wizardLayout {
     grid-template-columns: minmax(0, 1fr);
