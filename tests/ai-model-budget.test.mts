@@ -11,13 +11,12 @@ import {
   type ModelBudget,
 } from "../src/lib/ai-inference/model-budget.ts";
 
-function allowedBudget(options?: {
+const allowedBudget = (options?: {
   maxPromptChars?: number;
   maxOutputTokens?: number;
   onReserve?: (input: { model: string; promptChars: number }) => void;
   onSettle?: (callId: number, usage: { inputTokens: number; outputTokens: number }) => void;
-}): ModelBudget {
-  return {
+}): ModelBudget => ({
     async reserveModelCall(input) {
       options?.onReserve?.(input);
       return {
@@ -31,10 +30,9 @@ function allowedBudget(options?: {
     async settleModelCall(callId, usage) {
       options?.onSettle?.(callId, usage);
     },
-  };
-}
+  });
 
-function fakeGenerateModel(usage: unknown) {
+const fakeGenerateModel = (usage: unknown) => {
   const state = { calls: 0, options: undefined as unknown };
   return {
     specificationVersion: "v2",
@@ -62,7 +60,7 @@ function fakeGenerateModel(usage: unknown) {
       };
     },
   };
-}
+};
 
 test("generation reserves one call, clamps output tokens and settles actual usage", async () => {
   let reserved: { model: string; promptChars: number } | undefined;
@@ -212,7 +210,7 @@ test("Supabase budget adapter parses allowed, denied and unavailable RPC results
         allowed: true,
         call_id: 9,
         max_prompt_chars: 100000,
-        max_output_tokens: 2048,
+        max_output_limit: 2048,
         reserved_cost_microusd: 150000,
       },
       error: null,

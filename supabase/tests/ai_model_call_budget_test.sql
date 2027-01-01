@@ -112,7 +112,7 @@ SELECT is(
       AND reserved_cost_microusd_per_model_call = 150000
       AND max_model_calls = 100
       AND max_prompt_chars = 100000
-      AND max_output_tokens = 2048
+      AND max_output_limit = 2048
       AND input_cost_microusd_per_million_tokens = 1500000
       AND output_cost_microusd_per_million_tokens = 7500000
       AND budget_enabled),
@@ -155,7 +155,7 @@ UPDATE private.ai_inference_limits
        reserved_cost_microusd_per_model_call = 5000,
        max_model_calls = 3,
        max_prompt_chars = 1000,
-       max_output_tokens = 256,
+       max_output_limit = 256,
        input_cost_microusd_per_million_tokens = 1000000,
        output_cost_microusd_per_million_tokens = 1000000,
        daily_cost_limit_microusd = 20000,
@@ -179,7 +179,7 @@ SELECT is(
   'A can reserve one capped provider call'
 );
 SELECT is(
-  (current_setting('amo.test.reserve_a')::jsonb ->> 'max_output_tokens')::int,
+  (current_setting('amo.test.reserve_a')::jsonb ->> 'max_output_limit')::int,
   256,
   'the reserve response carries the server-owned output cap'
 );

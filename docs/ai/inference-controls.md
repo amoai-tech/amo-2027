@@ -54,7 +54,7 @@ Migration: `supabase/migrations/20261231000005_ai_model_call_budget.sql`.
 | Object | Purpose |
 | --- | --- |
 | `public.ai_model_call_usage` | One row per provider attempt: model, prompt size, pre-authorized maximum, actual tokens/cost, settlement time. RLS forced; no direct client grants; writer SELECT/INSERT/UPDATE policies are owner-scoped. |
-| `private.ai_inference_limits` extensions | `global_cost_limit_microusd`, `reserved_cost_microusd_per_model_call`, `max_model_calls`, `max_prompt_chars`, `max_output_tokens`, Gemini Helium rates, global used/call counters, `budget_enabled`. |
+| `private.ai_inference_limits` extensions | `global_cost_limit_microusd`, `reserved_cost_microusd_per_model_call`, `max_model_calls`, `max_prompt_chars`, `max_output_limit`, Gemini Helium rates, global used/call counters, `budget_enabled`. |
 | `private.reserve_ai_model_call(model, prompt_chars)` | Global-locked atomic reservation against the shared total budget and per-user daily budget. |
 | `private.settle_ai_model_call(call_id, input_tokens, output_tokens)` | Records actual provider usage and adjusts the global counter from reservation to actual cost. |
 

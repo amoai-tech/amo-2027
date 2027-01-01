@@ -36,7 +36,7 @@ alter table private.ai_inference_limits
   add column reserved_cost_microusd_per_model_call bigint not null default 150000,
   add column max_model_calls integer not null default 100,
   add column max_prompt_chars integer not null default 100000,
-  add column max_output_tokens integer not null default 2048,
+  add column max_output_limit integer not null default 2048,
   add column input_cost_microusd_per_million_tokens bigint not null default 1500000,
   add column output_cost_microusd_per_million_tokens bigint not null default 7500000,
   add column global_used_microusd bigint not null default 0,
@@ -53,7 +53,7 @@ alter table private.ai_inference_limits
   add constraint ai_inference_limits_max_prompt_chars_check
     check (max_prompt_chars between 1 and 1000000),
   add constraint ai_inference_limits_max_output_check
-    check (max_output_tokens between 1 and 65536),
+    check (max_output_limit between 1 and 65536),
   add constraint ai_inference_limits_input_rate_check
     check (input_cost_microusd_per_million_tokens >= 0),
   add constraint ai_inference_limits_output_rate_check
@@ -69,7 +69,7 @@ comment on column private.ai_inference_limits.reserved_cost_microusd_per_model_c
   'Pre-authorization per provider attempt; larger than the capped worst case. Unsettled calls keep the full reservation.';
 comment on column private.ai_inference_limits.max_prompt_chars is
   'Application-enforced prompt+tools character cap for a paid call.';
-comment on column private.ai_inference_limits.max_output_tokens is
+comment on column private.ai_inference_limits.max_output_limit is
   'Maximum output tokens passed to the provider on each paid call.';
 comment on column private.ai_inference_limits.input_cost_microusd_per_million_tokens is
   'Official Gemini Helium standard input price: $1.50 per 1M tokens.';
@@ -222,7 +222,7 @@ begin
     'allowed', true,
     'call_id', v_call_id,
     'max_prompt_chars', v_limits.max_prompt_chars,
-    'max_output_tokens', v_limits.max_output_tokens,
+    'max_output_limit', v_limits.max_output_limit,
     'reserved_cost_microusd', v_reserved,
     'remaining_global_microusd', v_limits.global_cost_limit_microusd - v_limits.global_used_microusd - v_reserved,
     'remaining_daily_microusd', v_limits.daily_cost_limit_microusd - v_user_used - v_reserved

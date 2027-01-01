@@ -58,7 +58,7 @@ const allowedReservationSchema = z
     allowed: z.literal(true),
     call_id: z.union([z.number(), z.string().regex(/^\d+$/)]).transform((value) => Number(value)),
     max_prompt_chars: z.number().int().positive(),
-    max_output_tokens: z.number().int().positive(),
+    max_output_limit: z.number().int().positive(),
     reserved_cost_microusd: z.number().int().nonnegative(),
   })
   .passthrough();
@@ -85,7 +85,7 @@ function parseReservation(value: unknown): ModelBudgetReservation {
       allowed: true,
       callId: allowed.data.call_id,
       maxPromptChars: allowed.data.max_prompt_chars,
-      maxOutputTokens: allowed.data.max_output_tokens,
+      maxOutputTokens: allowed.data.max_output_limit,
       reservedCostMicrousd: allowed.data.reserved_cost_microusd,
     };
   }
