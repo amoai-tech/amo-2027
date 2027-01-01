@@ -212,12 +212,16 @@ managed Intelligence is explicitly enabled for local development) `identifyUser`
 There is no module-scope runtime and no shared `demo-user` identity. Paid model
 inference is fail-closed in Preview/Production: after authentication,
 `paidInferenceGate()` returns `503` unless `AMO_ENABLE_PAID_INFERENCE` is
-exactly `"true"`. When enabled it also requires a positive
-`AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE` and enforces a per-user request
-limit (`429` when exceeded). The gate runs before any runtime, agent or model
-object is constructed for the request. Only when the gate allows the request
-does the handler return the normal CopilotKit runtime response, including
-`/info` discovery. Development and test keep the local demo path open.
+exactly `"true"`. `GET /api/copilotkit/info` discovery is exempt from the
+execution gate and returns `200` for authenticated users, so the mounted
+CopilotKit provider does not log 503 errors on the wizard/dashboard. When paid
+execution is enabled, the route must obtain a durable reservation from
+`public.reserve_ai_inference()` (backed by `private.ai_inference_limits` and
+the writer-owned SECURITY DEFINER helper). A missing migration/RPC or malformed
+reservation fails closed with `503`; per-user minute/daily request and
+estimated-cost limits return `429` with `Retry-After`. The gate runs before any
+runtime, agent or model object is constructed for an execution request.
+Development and test keep the local demo path open.
 
 ### Supplying user identity and thread ownership
 
@@ -283,12 +287,13 @@ deliberately avoided. The workflow is `amo-strategy-plan` (`mastra.getWorkflow`)
 
 - **AMO-30:** verified server identity and the real **401** gate are implemented;
   per-request runtime/agent context and server-owned `identifyUser` are wired.
-  Paid inference is fail-closed in built environments unless explicitly approved
-  and rate-limited; the current limiter is per-instance. Still open: a durable
-  paid-inference limiter/spend cap, thread ownership checks, a durable
-  owner-scoped workspace store (the route currently attaches no store, so
-  strategy tools fail closed outside development), logging/observability and
-  redaction, and the end-to-end 401/401→200/thread-isolation suite.
+  Paid inference is fail-closed in built environments unless explicitly approved;
+  the durable Supabase reservation/limit migration is implemented in this branch
+  but not applied to hosted until the bounded Preview test is approved. Still
+  open: thread ownership checks, a durable owner-scoped workspace store (the
+  route currently attaches no store, so strategy tools fail closed outside
+  development), logging/observability and redaction, and the end-to-end
+  401/401→200/thread-isolation suite.
 - **AMO-72:** managed Intelligence stays local-development-only; thread
   list/resume/restart ownership, restart persistence and hosted browser verification
   remain open.

@@ -7,7 +7,12 @@ import {
 import { createLocalAgents } from "@/agent";
 import { handle } from "hono/vercel";
 import { getVerifiedSession, type VerifiedSession } from "@/lib/auth/require-user";
-import { paidInferenceGate } from "@/lib/copilotkit-runtime-gate";
+import {
+  isRuntimeDiscoveryRequest,
+  paidInferenceGate,
+  reserveAiInference,
+} from "@/lib/copilotkit-runtime-gate";
+import { createClient } from "@/lib/supabase/server";
 import { createStrategyRequestContext } from "@/mastra/strategy";
 
 // Each request carries Supabase session cookies and constructs its own runtime.
@@ -70,11 +75,18 @@ async function handleRequest(request: Request): Promise<Response> {
   const session = await getVerifiedSession();
   if (!session) return unauthorized();
 
-  // Fail closed in Preview/Production until paid inference is explicitly
-  // approved and a per-user rate limit is configured. Checked before any
+  // Discovery (`GET /info`) is metadata-only and must keep working while paid
+  // inference is disabled. Every actual run/connection is gated before any
   // runtime, agent or model object is constructed for this request.
-  const gate = paidInferenceGate(session.user.id);
-  if (gate) return gate;
+  if (!isRuntimeDiscoveryRequest(request)) {
+    const gate = await paidInferenceGate({
+      reserve: async () => {
+        const supabase = await createClient();
+        return reserveAiInference(supabase);
+      },
+    });
+    if (gate) return gate;
+  }
 
   const runtimeForRequest = createRuntimeForSession(session);
   const app = createCopilotEndpoint({

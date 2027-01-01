@@ -1,32 +1,70 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import type { Database } from "@/lib/supabase/database.types";
+
 /**
- * AMO 2027 — paid-inference gate for the CopilotKit runtime.
+ * AMO 2027 — CopilotKit runtime discovery and paid-inference gate.
  *
- * Preview and Production must fail closed with 503 unless the owner has
- * explicitly approved paid model inference for that environment. Even with
- * approval, a per-user rate limit must be configured; a missing or invalid
- * limit fails closed.
+ * Authenticated agent discovery (`GET /api/copilotkit/info`) is allowed in
+ * Preview/Production even while paid inference is disabled: the runtime
+ * metadata does not call a model and the console must not fail just because a
+ * customer opens the wizard/dashboard. Actual agent execution remains
+ * fail-closed unless the owner explicitly approves it and the durable
+ * per-user/minute/daily/cost reservation succeeds.
  *
- * The limiter below is a per-instance fixed window. It is a safety net for a
- * single deployment instance, not a durable production limiter. Do not set
- * AMO_ENABLE_PAID_INFERENCE in a shared environment until a durable limiter,
- * spend budget and operational approval are in place.
+ * Limits live in private.ai_inference_limits and are enforced by the
+ * SECURITY DEFINER RPC private.reserve_ai_inference() (owned by the
+ * NOLOGIN/NOBYPASSRLS writer). The route passes a reservation callback backed
+ * by the verified Supabase session; the RPC derives the owner from the JWT
+ * claim, so a client-supplied user id/limit can never influence the decision.
  */
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const MAX_BUCKETS = 10_000;
-
-type RateLimitBucket = {
-  count: number;
-  resetAt: number;
-};
-
-const buckets = new Map<string, RateLimitBucket>();
+const RUNTIME_DISCOVERY_PATH = "/api/copilotkit/info";
 
 export type RuntimeGateEnv = {
   NODE_ENV?: string;
   AMO_ENABLE_PAID_INFERENCE?: string;
-  AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE?: string;
 };
+
+export type AiInferenceReservation =
+  | {
+      allowed: true;
+      remainingMinute: number;
+      remainingDailyRequests: number;
+      remainingDailyCostMicrousd: number;
+    }
+  | {
+      allowed: false;
+      reason:
+        | "rate_limit"
+        | "daily_request_limit"
+        | "daily_cost_limit"
+        | "not_configured"
+        | "unavailable";
+      retryAfterSeconds?: number;
+    };
+
+const allowedReservationSchema = z
+  .object({
+    allowed: z.literal(true),
+    remaining_minute: z.number().int().nonnegative(),
+    remaining_daily_requests: z.number().int().nonnegative(),
+    remaining_daily_cost_microusd: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const deniedReservationSchema = z
+  .object({
+    allowed: z.literal(false),
+    reason: z.enum([
+      "rate_limit",
+      "daily_request_limit",
+      "daily_cost_limit",
+      "not_configured",
+    ]),
+    retry_after_seconds: z.number().int().positive().optional(),
+  })
+  .strict();
 
 /** Development and tests may run the local demo; every built environment is gated. */
 export function isLocalRuntime(env: RuntimeGateEnv = process.env): boolean {
@@ -43,93 +81,139 @@ export function isPaidInferenceApproved(
   return env.AMO_ENABLE_PAID_INFERENCE === "true";
 }
 
-export function parsePaidInferenceRateLimit(
-  env: RuntimeGateEnv = process.env,
-): number | null {
-  const raw = env.AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE?.trim();
-  if (!raw) return null;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) return null;
-  return value;
-}
-
-function pruneExpiredBuckets(now: number): void {
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
+/**
+ * The CopilotKit provider fetches this endpoint on every page that mounts the
+ * provider. It is metadata-only discovery, not an agent run. Only a GET on the
+ * exact discovery path is exempt from the paid-inference gate.
+ */
+export function isRuntimeDiscoveryRequest(request: Request): boolean {
+  if (request.method.toUpperCase() !== "GET") return false;
+  try {
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
+    return pathname === RUNTIME_DISCOVERY_PATH;
+  } catch {
+    return false;
   }
 }
 
-function checkUserRateLimit(
-  userId: string,
-  limit: number,
-  now: number,
-): number | null {
-  let bucket = buckets.get(userId);
-  if (!bucket || bucket.resetAt <= now) {
-    if (!bucket && buckets.size >= MAX_BUCKETS) {
-      pruneExpiredBuckets(now);
-      if (buckets.size >= MAX_BUCKETS) {
-        // Fail closed instead of clearing every bucket and resetting limits.
-        return RATE_LIMIT_WINDOW_MS / 1000;
-      }
-    }
-    bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
-    buckets.set(userId, bucket);
+/** Parse the JSON returned by public.reserve_ai_inference(); invalid = fail closed. */
+export function parseAiInferenceReservation(
+  value: unknown,
+): AiInferenceReservation {
+  const allowed = allowedReservationSchema.safeParse(value);
+  if (allowed.success) {
+    return {
+      allowed: true,
+      remainingMinute: allowed.data.remaining_minute,
+      remainingDailyRequests: allowed.data.remaining_daily_requests,
+      remainingDailyCostMicrousd: allowed.data.remaining_daily_cost_microusd,
+    };
   }
 
-  if (bucket.count >= limit) {
-    return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+  const denied = deniedReservationSchema.safeParse(value);
+  if (denied.success) {
+    return {
+      allowed: false,
+      reason: denied.data.reason,
+      ...(denied.data.retry_after_seconds !== undefined
+        ? { retryAfterSeconds: denied.data.retry_after_seconds }
+        : {}),
+    };
   }
 
-  bucket.count += 1;
-  return null;
+  return { allowed: false, reason: "unavailable" };
 }
 
 /**
- * Returns a response when the request must be stopped, or `undefined` when
- * the verified user may reach the runtime. Call this after authenticating the
- * request and before constructing agents or a runtime.
+ * Reserve one paid-inference request for the verified session through the
+ * durable Supabase ledger. A missing RPC/migration, RLS failure or malformed
+ * response all fail closed.
  */
-export function paidInferenceGate(
-  userId: string,
-  env: RuntimeGateEnv = process.env,
-  now: number = Date.now(),
-): Response | undefined {
-  if (isLocalRuntime(env)) return undefined;
-
-  if (!isPaidInferenceApproved(env)) {
-    return Response.json(
-      { error: "Paid AI inference is disabled in this environment" },
-      { status: 503, headers: { "cache-control": "no-store" } },
-    );
+export async function reserveAiInference(
+  client: SupabaseClient<Database>,
+): Promise<AiInferenceReservation> {
+  try {
+    const { data, error } = await client.rpc("reserve_ai_inference");
+    if (error) return { allowed: false, reason: "unavailable" };
+    return parseAiInferenceReservation(data);
+  } catch {
+    return { allowed: false, reason: "unavailable" };
   }
-
-  const limit = parsePaidInferenceRateLimit(env);
-  if (limit === null) {
-    return Response.json(
-      { error: "Paid AI inference rate limit is not configured" },
-      { status: 503, headers: { "cache-control": "no-store" } },
-    );
-  }
-
-  const retryAfter = checkUserRateLimit(userId, limit, now);
-  if (retryAfter !== null) {
-    return Response.json(
-      { error: "AI inference rate limit exceeded" },
-      {
-        status: 429,
-        headers: {
-          "cache-control": "no-store",
-          "retry-after": String(retryAfter),
-        },
-      },
-    );
-  }
-
-  return undefined;
 }
 
-/** Test hook only; production code never needs to reset the limiter. */
-export function resetPaidInferenceRateLimitForTests(): void {
-  buckets.clear();
+function disabledResponse(): Response {
+  return Response.json(
+    { error: "Paid AI inference is disabled in this environment" },
+    { status: 503, headers: { "cache-control": "no-store" } },
+  );
+}
+
+function controlsUnavailableResponse(): Response {
+  return Response.json(
+    { error: "AI inference controls are unavailable" },
+    { status: 503, headers: { "cache-control": "no-store" } },
+  );
+}
+
+function quotaResponse(
+  code: "rate_limit" | "daily_request_limit" | "daily_cost_limit",
+  retryAfterSeconds: number,
+): Response {
+  const messages = {
+    rate_limit: "AI inference rate limit exceeded",
+    daily_request_limit: "Daily AI inference request limit exceeded",
+    daily_cost_limit: "Daily AI inference spending limit exceeded",
+  } as const;
+  return Response.json(
+    { error: messages[code], code },
+    {
+      status: 429,
+      headers: {
+        "cache-control": "no-store",
+        "retry-after": String(Math.max(1, retryAfterSeconds)),
+      },
+    },
+  );
+}
+
+export type PaidInferenceGateOptions = {
+  env?: RuntimeGateEnv;
+  /** Durable reservation; omitted means the controls are not wired up. */
+  reserve?: () => Promise<AiInferenceReservation>;
+};
+
+/**
+ * Gate actual agent execution. Discovery is filtered by the route before this
+ * function is called. Returns a response when execution must stop, or
+ * `undefined` when the reservation allowed it.
+ */
+export async function paidInferenceGate(
+  options: PaidInferenceGateOptions = {},
+): Promise<Response | undefined> {
+  const env = options.env ?? process.env;
+  if (isLocalRuntime(env)) return undefined;
+  if (!isPaidInferenceApproved(env)) return disabledResponse();
+  if (!options.reserve) return controlsUnavailableResponse();
+
+  let reservation: AiInferenceReservation;
+  try {
+    reservation = await options.reserve();
+  } catch {
+    return controlsUnavailableResponse();
+  }
+
+  if (reservation.allowed) return undefined;
+
+  switch (reservation.reason) {
+    case "rate_limit":
+    case "daily_request_limit":
+    case "daily_cost_limit":
+      return quotaResponse(
+        reservation.reason,
+        reservation.retryAfterSeconds ?? 60,
+      );
+    case "not_configured":
+    case "unavailable":
+      return controlsUnavailableResponse();
+  }
 }

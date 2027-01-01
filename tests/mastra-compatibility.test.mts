@@ -10,6 +10,7 @@ import { LibSQLStore } from "@mastra/libsql";
 import { MockLanguageModelV3 } from "ai/test";
 import { createMockModel } from "@mastra/core/test-utils/llm-mock";
 import { AgentState } from "../src/mastra/agents/index";
+import { createLanguageModel, parseAgentModel } from "../src/mastra/model";
 import { z } from "zod";
 
 function pkg(name: string) {
@@ -159,4 +160,36 @@ test("Mastra structured output works with a mock model and Zod 4 (offline)", asy
     },
   });
   assert.deepEqual(response.object, { name: "Ana", score: 7 });
+});
+
+test("Gemini Helium model id is accepted by the configured Google provider (offline)", () => {
+  assert.deepEqual(parseAgentModel("google:gemini-helium"), {
+    provider: "google",
+    model: "gemini-helium",
+  });
+
+  const previous = {
+    model: process.env.COPILOTKIT_AGENT_MODEL,
+    google: process.env.GOOGLE_API_KEY,
+    googleGen: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+  };
+  try {
+    process.env.COPILOTKIT_AGENT_MODEL = "google:gemini-helium";
+    process.env.GOOGLE_API_KEY = "offline-test-key-not-used";
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+
+    const model = createLanguageModel("openai:gpt-6-luna") as {
+      modelId?: string;
+      specificationVersion?: string;
+    };
+    assert.equal(model.modelId, "gemini-helium");
+    assert.equal(model.specificationVersion, "v2");
+  } finally {
+    if (previous.model === undefined) delete process.env.COPILOTKIT_AGENT_MODEL;
+    else process.env.COPILOTKIT_AGENT_MODEL = previous.model;
+    if (previous.google === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = previous.google;
+    if (previous.googleGen === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    else process.env.GOOGLE_GENERATIVE_AI_API_KEY = previous.googleGen;
+  }
 });

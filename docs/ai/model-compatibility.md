@@ -18,3 +18,23 @@ Verified offline (no paid inference, no production deployment):
 - **Audit comparison (same window, `23:03:48Z`–`23:03:55Z`, Node 24.22.3 / npm 11.19.1 / registry.npmjs.org):** base PR #4 `9e51420` = 57 affected packages (0 critical, 39 high, 8 moderate, 10 low; 45 unique advisories); PR #8 `07e5bf4` = **44 affected packages (0 critical, 30 high, 7 moderate, 7 low; 40 unique advisories)**. No new advisories, no severity changes, 5 advisories and 13 packages resolved; `audit-delta` full and production both exit 0. Remaining highs need reachability triage in `docs/security/audit-baseline.md`.
 - Not yet verified: live NVIDIA streaming/tool continuation/structured output, managed Intelligence thread resume/restart, browser/Preview. These are AMO-75/30/72 gates requiring credentials/approval.
 - Rollback: revert this branch and `npm ci`; no storage or database migration.
+
+## Gemini Helium check (2026-12-31, offline)
+
+- Google's current model catalog publishes the Gemini Helium model ID as
+  `gemini-helium` (1M unified context; structured outputs, tools and thinking
+  levels supported by the model family).
+- The Mastra Gateway catalog lists `mastra/google/gemini-helium`; the Mastra
+  provider-registry Google snapshot available locally did not enumerate
+  Helium at the time of this check, so treat that snapshot as lagging for this
+  new model.
+- The app's direct Google provider path uses `@ai-sdk/google 2.0.102`.
+  `parseAgentModel("google:gemini-helium")` returns
+  `{ provider: "google", model: "gemini-helium" }`; with
+  `COPILOTKIT_AGENT_MODEL=google:gemini-helium` the factory creates an AI SDK
+  V2 model with `modelId: "gemini-helium"` and provider
+  `google.generative-ai` without a network call. No dependency upgrade was
+  required for construction.
+- Live Gemini Helium calls, tool continuation, structured output and AG-UI
+  streaming were **not** run in this offline check. They remain behind the
+  bounded Preview inference approval gate.

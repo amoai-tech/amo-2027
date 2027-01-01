@@ -5,7 +5,21 @@ export type Database = {
   
   "public": {
           Tables: {
-            "project_tasks": {
+            "ai_inference_usage": {
+                  Row: {
+                    "created_at": string,"estimated_cost_microusd": number,"id": number,"owner_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"estimated_cost_microusd"?: number,"id"?: never,"owner_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"estimated_cost_microusd"?: number,"id"?: never,"owner_id"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"project_tasks": {
                   Row: {
                     "completed_at": string | null,"created_at": string,"due_date": string | null,"id": string,"owner_id": string,"phase_id": string,"position": number,"status": string,"title": string,"updated_at": string
                   }
@@ -110,6 +124,9 @@ isOneToOne: false
                            },
 "prepare_review":
 { Args: { "p_expected_revision": number,"p_session_id": string }; Returns: Json
+                           },
+"reserve_ai_inference":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "save_wizard_step":
 { Args: { "p_answers": Json,"p_expected_revision": number,"p_session_id": string,"p_step": number,"p_suggestions"?: Json }; Returns: Json

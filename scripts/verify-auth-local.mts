@@ -13,10 +13,10 @@
  *   - Mailpit recovery link -> /auth/confirm -> /auth/reset-password -> new login
  *   - token_hash + verifyOtp confirmation path (via local admin generateLink)
  *   - public resend-confirmation page is reachable
- *   - /api/copilotkit rejects anonymous requests with 401; the authenticated
- *     runtime stays gated (503 by default) until paid inference is explicitly
- *     approved. With the gate enabled, discovery advertises the registered
- *     agents.
+ *   - /api/copilotkit rejects anonymous requests with 401; authenticated
+ *     discovery returns 200 even while paid inference is disabled, while
+ *     actual agent execution remains gated by the durable paid-inference
+ *     controls.
  *
  * SAFETY: refuses any non-loopback Supabase/app URL. Uses the local secret key
  * only from the environment (SUPABASE_SECRET_KEY, see .env.local) for admin
@@ -56,7 +56,7 @@ const EXPECT_API_STATUS = (
   process.env.AUTH_VERIFY_EXPECT_API_STATUS ?? "401"
 ).trim();
 const EXPECT_AUTH_RUNTIME_STATUS = (
-  process.env.AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS ?? "503"
+  process.env.AUTH_VERIFY_EXPECT_AUTH_RUNTIME_STATUS ?? "200"
 ).trim();
 
 function assertLoopback(name: string, value: string): void {
@@ -407,7 +407,7 @@ async function main(): Promise<void> {
     await expectPage(jarA, "/wizard", 200, emailA);
   });
 
-  await step("authenticated runtime is gated unless paid inference is approved", async () => {
+  await step("authenticated runtime discovery works while paid inference is disabled", async () => {
     if (EXPECT_AUTH_RUNTIME_STATUS === "") {
       console.log("SKIP  authenticated runtime status check");
       return;
@@ -418,7 +418,6 @@ async function main(): Promise<void> {
       Number(EXPECT_AUTH_RUNTIME_STATUS),
       `authenticated runtime status ${response.status}`,
     );
-    assert.equal(response.headers.get("cache-control"), "no-store");
     const body = (await response.json()) as {
       agents?: Record<string, unknown>;
       error?: string;

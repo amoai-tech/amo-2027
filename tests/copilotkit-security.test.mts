@@ -16,13 +16,16 @@ test('CopilotKit runtime requires the verified Supabase session', () => {
   assert.doesNotMatch(route, /status: 503/);
 });
 
-test('CopilotKit runtime fails closed on paid inference before building agents', () => {
-  assert.match(route, /paidInferenceGate\(session\.user\.id\)/);
+test('CopilotKit discovery is exempt; actual execution fails closed before building agents', () => {
+  assert.match(route, /isRuntimeDiscoveryRequest\(request\)/);
+  assert.match(route, /if \(!isRuntimeDiscoveryRequest\(request\)\)/);
+  assert.match(route, /reserve: async \(\) =>/);
+  assert.match(route, /reserveAiInference\(supabase\)/);
   assert.match(route, /if \(gate\) return gate/);
   assert.ok(
-    route.indexOf('paidInferenceGate(session.user.id)') <
+    route.indexOf('if (!isRuntimeDiscoveryRequest(request))') <
       route.indexOf('createRuntimeForSession(session)'),
-    'the paid-inference gate must run before runtime/agent construction',
+    'the execution gate must run before runtime/agent construction',
   );
 
   const gate = readFileSync(
@@ -30,7 +33,10 @@ test('CopilotKit runtime fails closed on paid inference before building agents',
     'utf8',
   );
   assert.match(gate, /AMO_ENABLE_PAID_INFERENCE/);
-  assert.match(gate, /AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE/);
+  assert.match(gate, /isRuntimeDiscoveryRequest/);
+  assert.match(gate, /reserve_ai_inference/);
+  assert.match(gate, /normalize|parseAiInferenceReservation/);
+  assert.doesNotMatch(gate, /AMO_PAID_INFERENCE_RATE_LIMIT_PER_MINUTE/);
   assert.match(gate, /status: 503/);
   assert.match(gate, /status: 429/);
 });
