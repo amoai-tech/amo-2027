@@ -14,7 +14,10 @@
  */
 import {
   emptyStrategyWorkspaceState,
+  type BusinessProfile,
+  type Diagnostics,
   type RecommendationSet,
+  type StrategyBrief,
   type StrategyWorkspaceState,
 } from "@/lib/contracts";
 import { StrategyWorkspaceConflictError } from "@/mastra/strategy/errors";
@@ -55,61 +58,85 @@ function allProposed(state: StrategyWorkspaceState, ids: ReadonlyArray<string>):
  * Apply one confirmed wizard step to a workspace state. Returns the same
  * object when nothing needs to change; callers use identity to avoid a write.
  */
+function applyProfileStep(
+  current: StrategyWorkspaceState,
+  profile: BusinessProfile,
+): StrategyWorkspaceState {
+  if (jsonEqual(current.profile, profile)) return current;
+  return {
+    ...current,
+    profile,
+    diagnostics: null,
+    recommendations: [],
+    selectedServiceIds: [],
+    strategyBrief: null,
+  };
+}
+
+function applyDiagnosticsStep(
+  current: StrategyWorkspaceState,
+  diagnostics: Diagnostics,
+): StrategyWorkspaceState {
+  if (jsonEqual(current.diagnostics, diagnostics)) return current;
+  return {
+    ...current,
+    diagnostics,
+    recommendations: [],
+    selectedServiceIds: [],
+    strategyBrief: null,
+  };
+}
+
+function applySelectionStep(
+  current: StrategyWorkspaceState,
+  set: RecommendationSet,
+): StrategyWorkspaceState {
+  const accepted = acceptedServiceIds(set);
+  if (!allProposed(current, accepted)) return current;
+  const selectionChanged = !sameServiceIdSet(current.selectedServiceIds, accepted);
+  const briefMismatch =
+    current.strategyBrief !== null &&
+    !sameServiceIdSet(current.strategyBrief.selectedServiceIds, accepted);
+  if (!selectionChanged && !briefMismatch) return current;
+  return {
+    ...current,
+    selectedServiceIds: accepted,
+    strategyBrief: null,
+  };
+}
+
+function applyBriefStep(
+  current: StrategyWorkspaceState,
+  brief: StrategyBrief,
+): StrategyWorkspaceState {
+  const selected = brief.selectedServiceIds;
+  if (!allProposed(current, selected)) return current;
+  if (
+    jsonEqual(current.strategyBrief, brief) &&
+    sameServiceIdSet(current.selectedServiceIds, selected)
+  ) {
+    return current;
+  }
+  return {
+    ...current,
+    selectedServiceIds: selected,
+    strategyBrief: brief,
+  };
+}
+
 export function applyWorkspaceStep(
   current: StrategyWorkspaceState,
   input: StepAnswerInput,
 ): StrategyWorkspaceState {
   switch (input.step) {
-    case 1: {
-      if (jsonEqual(current.profile, input.answers)) return current;
-      return {
-        ...current,
-        profile: input.answers,
-        diagnostics: null,
-        recommendations: [],
-        selectedServiceIds: [],
-        strategyBrief: null,
-      };
-    }
-    case 2: {
-      if (jsonEqual(current.diagnostics, input.answers)) return current;
-      return {
-        ...current,
-        diagnostics: input.answers,
-        recommendations: [],
-        selectedServiceIds: [],
-        strategyBrief: null,
-      };
-    }
-    case 3: {
-      const accepted = acceptedServiceIds(input.answers);
-      if (!allProposed(current, accepted)) return current;
-      const selectionChanged = !sameServiceIdSet(current.selectedServiceIds, accepted);
-      const briefMismatch =
-        current.strategyBrief !== null &&
-        !sameServiceIdSet(current.strategyBrief.selectedServiceIds, accepted);
-      if (!selectionChanged && !briefMismatch) return current;
-      return {
-        ...current,
-        selectedServiceIds: accepted,
-        strategyBrief: null,
-      };
-    }
-    case 4: {
-      const selected = input.answers.selectedServiceIds;
-      if (!allProposed(current, selected)) return current;
-      if (
-        jsonEqual(current.strategyBrief, input.answers) &&
-        sameServiceIdSet(current.selectedServiceIds, selected)
-      ) {
-        return current;
-      }
-      return {
-        ...current,
-        selectedServiceIds: selected,
-        strategyBrief: input.answers,
-      };
-    }
+    case 1:
+      return applyProfileStep(current, input.answers);
+    case 2:
+      return applyDiagnosticsStep(current, input.answers);
+    case 3:
+      return applySelectionStep(current, input.answers);
+    case 4:
+      return applyBriefStep(current, input.answers);
   }
 }
 

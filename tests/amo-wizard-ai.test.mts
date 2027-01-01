@@ -101,13 +101,16 @@ test("AI service ranking supplies fresh proposals when the workspace matches sav
   const derived = deriveWizardProposals(draft, workspace);
   assert.equal(derived.source, "ai");
   assert.ok(derived.proposals.some((proposal) => proposal.serviceId === "whatsapp-lead-qualification"));
-  assert.equal(deriveWizardProposals(draft, null).source, "deterministic");
+  assert.equal(
+    deriveWizardProposals(draft, emptyStrategyWorkspaceState()).source,
+    "deterministic",
+  );
 });
 
 test("saved recommendations stay authoritative after step 3", () => {
   const proposals = createDemoProposals();
   const { draft } = withStep3(proposals, ["lead-qualification"]);
-  const derived = deriveWizardProposals(draft, null);
+  const derived = deriveWizardProposals(draft, emptyStrategyWorkspaceState());
   assert.equal(derived.source, "saved");
   assert.deepEqual(
     derived.proposals.map((proposal) => proposal.serviceId),

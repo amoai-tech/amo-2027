@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { StrategyWorkspaceState } from "@/lib/contracts";
+import {
+  emptyStrategyWorkspaceState,
+  type StrategyWorkspaceState,
+} from "@/lib/contracts";
 import type { StepAnswerInput } from "@/lib/amo-wizard/state";
 import type { WizardGateway } from "@/lib/amo-wizard/gateway";
 
 export interface WizardAiApi {
-  workspace: StrategyWorkspaceState | null;
+  workspace: StrategyWorkspaceState;
   available: boolean;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  sync: (input: StepAnswerInput) => Promise<void>;
+  sync(input: StepAnswerInput): Promise<void>;
 }
 
 /**
@@ -21,14 +24,16 @@ export interface WizardAiApi {
  */
 export function useWizardAiWorkspace(gateway: WizardGateway): WizardAiApi {
   const available = Boolean(gateway.loadAiWorkspace);
-  const [workspace, setWorkspace] = useState<StrategyWorkspaceState | null>(null);
+  const [workspace, setWorkspace] = useState<StrategyWorkspaceState>(() =>
+    emptyStrategyWorkspaceState(),
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const operation = useRef(0);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!gateway.loadAiWorkspace) {
-      setWorkspace(null);
+      setWorkspace(emptyStrategyWorkspaceState());
       setError(null);
       setLoading(false);
       return;
@@ -38,7 +43,7 @@ export function useWizardAiWorkspace(gateway: WizardGateway): WizardAiApi {
     try {
       const next = await gateway.loadAiWorkspace();
       if (currentOp !== operation.current) return;
-      setWorkspace(next);
+      setWorkspace(next ?? emptyStrategyWorkspaceState());
       setError(null);
     } catch {
       if (currentOp !== operation.current) return;

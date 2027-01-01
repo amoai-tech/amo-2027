@@ -34,17 +34,17 @@ export interface DerivedBrief {
 
 function aiWorkspaceMatchesSavedAnswers(
   draft: WizardDraft,
-  workspace: StrategyWorkspaceState | null | undefined,
-): workspace is StrategyWorkspaceState {
+  workspace: StrategyWorkspaceState,
+): boolean {
   const profile = draft.answers.step1;
   const diagnostics = draft.answers.step2;
-  if (!workspace || !profile || !diagnostics) return false;
+  if (!profile || !diagnostics) return false;
   return jsonEqual(workspace.profile, profile) && jsonEqual(workspace.diagnostics, diagnostics);
 }
 
 export function deriveWizardProposals(
   draft: WizardDraft,
-  workspace?: StrategyWorkspaceState | null,
+  workspace: StrategyWorkspaceState,
 ): DerivedProposals {
   const step1 = draft.answers.step1;
   const step2 = draft.answers.step2;
@@ -72,7 +72,7 @@ export function deriveWizardProposals(
 
 export function deriveWizardBrief(
   draft: WizardDraft,
-  workspace?: StrategyWorkspaceState | null,
+  workspace: StrategyWorkspaceState,
 ): DerivedBrief {
   const step1 = draft.answers.step1;
   const step2 = draft.answers.step2;
@@ -80,20 +80,18 @@ export function deriveWizardBrief(
   if (!step1 || !step2 || !step3) return { aiBriefStale: false };
 
   const accepted = acceptedServiceIds(step3);
-  const matchingWorkspace = aiWorkspaceMatchesSavedAnswers(draft, workspace)
-    ? workspace
-    : null;
+  const matches = aiWorkspaceMatchesSavedAnswers(draft, workspace);
   const proposed = new Set(
-    matchingWorkspace?.recommendations.map((proposal) => proposal.serviceId) ?? [],
+    matches ? workspace.recommendations.map((proposal) => proposal.serviceId) : [],
   );
   if (
-    matchingWorkspace &&
-    matchingWorkspace.strategyBrief !== null &&
-    sameServiceIdSet(matchingWorkspace.strategyBrief.selectedServiceIds, accepted) &&
+    matches &&
+    workspace.strategyBrief !== null &&
+    sameServiceIdSet(workspace.strategyBrief.selectedServiceIds, accepted) &&
     accepted.every((id) => proposed.has(id))
   ) {
     return {
-      brief: matchingWorkspace.strategyBrief,
+      brief: workspace.strategyBrief,
       source: "ai",
       aiBriefStale: false,
     };
